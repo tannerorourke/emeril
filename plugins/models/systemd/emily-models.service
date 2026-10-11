@@ -1,0 +1,17 @@
+# Models sidecar on loopback, as a systemd user unit.
+# Template: scripts/service.py install renders @PLUGIN@ and @PYTHON@ (as %h-relative when under home).
+[Unit]
+Description=Emily models sidecar
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=@PLUGIN@
+ExecStart=@PYTHON@ -m sidecar.app
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=5
+MemoryMax=2G
+
+[Install]
+WantedBy=default.target

@@ -52,6 +52,7 @@ class Store:
         self.prefixes = {}
         self.projects = {}
         self.record_vecs = {}
+        self.prefix_vecs = {}
         self._conn = None
         self.embed_query("warm")
         tokens("warm")
@@ -69,6 +70,14 @@ class Store:
 
     def embed_query(self, text):
         return self.model.encode(QUERY_PREFIX + text, normalize_embeddings=True, convert_to_numpy=True)
+
+    def prefix_vec(self, session):
+        """Mean passage embedding of the prefix's recent session summaries (zeros when none), cached per session."""
+        if session not in self.prefix_vecs:
+            sums = [r["summary"] for r in self.prefixes[session]["recent_sessions"]] if session in self.prefixes else []
+            self.prefix_vecs[session] = (self.model.encode(sums, normalize_embeddings=True, convert_to_numpy=True)
+                                         .mean(axis=0) if sums else np.zeros(384, dtype=np.float32))
+        return self.prefix_vecs[session]
 
     def record_matrix(self):
         """(ids, matrix) of gist embeddings for non-archived records, re-embedding only changed rows."""

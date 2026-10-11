@@ -10,6 +10,8 @@ Pipeline
   fuse     reciprocal rank fusion (k 60) divided by the best fused score
   score    hybrid x shape(t) x salience(A) x (0.5 + 0.5 maturity) x (utilized + 1) / (injections + 2)
   select   activation set first, unscored; then greedy by score to the budget class, floor 0.15, at most 8
+With profile key models_sidecar true the budget class comes from the sidecar /gate and the injection values
+from /score (sidecar.py); both fall back to the heuristics in heuristics.py when the sidecar is down.
 Items are records (id) or corpus chunks ('path#idx'); a chunk takes the factors of a fresh ingest
 gist. Sensitive chunks serve their path only.
 """
@@ -21,6 +23,7 @@ from datetime import timedelta
 
 import numpy as np
 
+from emily_memory import heuristics, sidecar
 from emily_memory.store import days, now, parse_ts, tokens
 
 K_RRF = 60
@@ -104,17 +107,25 @@ def salience(rec, now_):
     return 0.5 + 0.5 * min(1.0, a / 3)
 
 
-def factor(item, now_):
-    """relevance x maturity factor x injection_value; a chunk is a fresh, never-retrieved gist."""
+def counts(item):
+    """(injections, utilized); a chunk counts its labelled injections."""
+    r = item.record
+    return (r["injections"], r["utilized"]) if r else (item.labelled, item.utilized)
+
+
+def factor(item, now_, value):
+    """relevance x maturity factor x injection value; a chunk is a fresh, never-retrieved gist."""
     if item.record:
         r = item.record
-        rel = shape(r, now_) * salience(r, now_)
-        mat = r["maturity"]
-        injections, utilized = r["injections"], r["utilized"]
-    else:
-        rel, mat = 0.5, CHUNK_MATURITY
-        injections, utilized = item.labelled, item.utilized
-    return rel * (0.5 + 0.5 * mat) * (utilized + 1) / (injections + 2)
+        return shape(r, now_) * salience(r, now_) * (0.5 + 0.5 * r["maturity"]) * value
+    return 0.5 * (0.5 + 0.5 * CHUNK_MATURITY) * value
+
+
+def injection_values(store, session, qvec, items):
+    cs = [(it.key, *counts(it)) for it in items]
+    if store.prof["models_sidecar"]:
+        return sidecar.score(store, session, qvec, cs)
+    return [heuristics.injection_value(n, u) for _, n, u in cs]
 
 
 RECORD_COLS = """id, body, lifecycle, resolution, status, maturity, activation_value, activation_at,
@@ -265,7 +276,7 @@ def excluded(store, session, temporal):
 
 
 def rank(store, cue, session=None, project=None):
-    """Scored candidates, best first, after exclusion; no floor, budget, or writes."""
+    """(scored candidates best first after exclusion, cue text, cue vector); no floor or budget."""
     text = build_cue(store, cue, session)
     qvec = store.embed_query(text)
     drop = excluded(store, session or UNSCOPED, bool(TEMPORAL.search(cue)))
@@ -282,13 +293,15 @@ def rank(store, cue, session=None, project=None):
     graph = keep(graph)
     fused = rrf([dense, lexical, graph])
     if not fused:
-        return [], text
+        return [], text, qvec
     top = max(fused.values())
     t = now()
-    for k, f in fused.items():
-        items[k].hybrid = f / top
-        items[k].score = items[k].hybrid * factor(items[k], t)
-    return sorted((items[k] for k in fused), key=lambda it: -it.score), text
+    keys = list(fused)
+    values = injection_values(store, session, qvec, [items[k] for k in keys])
+    for k, v in zip(keys, values):
+        items[k].hybrid = fused[k] / top
+        items[k].score = items[k].hybrid * factor(items[k], t, v)
+    return sorted((items[k] for k in keys), key=lambda it: -it.score), text, qvec
 
 
 def activation_set(store, session):
@@ -305,15 +318,22 @@ def activation_set(store, session):
 
 
 def recall(store, req):
-    budget_class = req["budget_class"]
+    requested = req["budget_class"]
     session = req.get("session")
-    resp = {"schema_version": 1, "budget_class": budget_class, "token_count": 0, "records": []}
-    budget = BUDGET[budget_class]
-    if budget == 0:
+    resp = {"schema_version": 1, "budget_class": requested, "token_count": 0, "records": []}
+    # -- an explicit '0' from the caller is final; the gate only chooses among the budgets it was offered
+    if BUDGET[requested] == 0:
         return resp
     project = req.get("project") or store.projects.get(session)
     carried = activation_set(store, session) if session else []
-    ranked, text = rank(store, req["cue"], session, project)
+    ranked, text, qvec = rank(store, req["cue"], session, project)
+    budget_class = requested
+    if store.prof["models_sidecar"]:
+        budget_class = sidecar.gate(store, session, qvec, store.prefix_vec(session), requested)
+        resp["budget_class"] = budget_class
+    budget = BUDGET[budget_class]
+    if budget == 0:
+        return resp
     chosen, used = [], 0
     for it, reinjected in [(c, True) for c in carried] + [(r, False) for r in ranked]:
         if len(chosen) == MAX_RECORDS:
@@ -329,9 +349,9 @@ def recall(store, req):
         return resp
     cue_hash = hashlib.sha256(text.encode()).hexdigest()[:16]
     ids = dict(store.q(
-        """INSERT INTO injections (record_id, session, cue_hash)
-           SELECT unnest(%s::text[]), %s, %s RETURNING record_id, id""",
-        ([c.key for c, _ in chosen], session or UNSCOPED, cue_hash),
+        """INSERT INTO injections (record_id, session, cue_hash, cue_embedding)
+           SELECT unnest(%s::text[]), %s, %s, %s::vector RETURNING record_id, id""",
+        ([c.key for c, _ in chosen], session or UNSCOPED, cue_hash, qvec),
     ))
     resp["token_count"] = used
     resp["records"] = [

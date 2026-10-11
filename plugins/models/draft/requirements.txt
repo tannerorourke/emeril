@@ -1,0 +1,7 @@
+# Draft model pipeline dependencies; tested with torch 2.11, transformers 5.19, datasets 5.0, bitsandbytes 0.50.
+# pip install -r requirements.txt
+torch>=2.4
+transformers>=5.19,<6
+datasets>=3.0
+bitsandbytes>=0.45
+numpy
