@@ -14,7 +14,9 @@ DEFAULT = "~/.claude/emily/profile.json"
 
 
 def _expand(value):
-    # -- only strings are paths
+    # -- strings are paths; lists expand element-wise
+    if isinstance(value, list):
+        return [_expand(v) for v in value]
     return os.path.expandvars(os.path.expanduser(value)) if isinstance(value, str) else value
 
 

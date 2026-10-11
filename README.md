@@ -1,6 +1,8 @@
 # emily
 
-A Claude Code plugin marketplace. It ships one plugin, `executor`: a project executor that compiles plans into contracted checkpoints, briefs cheap delegates, gates their work, and writes a trace at close.
+A Claude Code plugin marketplace. It ships `executor`: a project executor that compiles plans into contracted checkpoints, briefs cheap delegates, gates their work, and writes a trace at close. It also ships `memory`, the memory core: stores, ingest, recall, and the session hooks.
+
+`manifest.json` lists every skill the plugins ship as `built-in`, grouped by plugin. User skills are not listed there; they live with the user.
 
 ## Install
 
@@ -14,7 +16,7 @@ claude plugin install executor@emily
 
 ## Profile
 
-The profile holds machine-specific paths (trace directory, thoughts ledger, thoughts inbox). The real copy lives at `~/.claude/emily/profile.json`; set `EMILY_PROFILE` to use another path. Any missing key falls back to `plugins/executor/profile.example.json`.
+The profile holds machine-specific paths (trace directory, thoughts ledger, thoughts inbox, and the memory corpus, transcripts, and store). The real copy lives at `~/.claude/emily/profile.json`; set `EMILY_PROFILE` to use another path. Any missing key falls back to `plugins/executor/profile.example.json`.
 
 ```
 python3 plugins/executor/scripts/profile.py            # whole resolved profile
@@ -37,4 +39,4 @@ Agents: `implementer` (Sonnet, edits), `verifier` (Sonnet, read plus test and li
 
 ## Requirements
 
-Python 3.11+ with `jsonschema`. Emily's own headless runs set `EMILY_HEADLESS=1`, which silences the session hooks.
+Python 3.11+ with `jsonschema`. `python3 plugins/memory/scripts/check_schemas.py` validates the memory schemas and their examples. Emily's own headless runs set `EMILY_HEADLESS=1`, which silences the session hooks.

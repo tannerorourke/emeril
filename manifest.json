@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "plugins": {
+    "executor": {
+      "skills": [
+        {"name": "brief", "origin": "built-in"},
+        {"name": "close", "origin": "built-in"},
+        {"name": "contract", "origin": "built-in"},
+        {"name": "make-task-reminder", "origin": "built-in"},
+        {"name": "verify", "origin": "built-in"}
+      ]
+    },
+    "memory": {
+      "skills": [
+        {"name": "blame-memory", "origin": "built-in"},
+        {"name": "consolidate", "origin": "built-in"}
+      ]
+    }
+  }
+}

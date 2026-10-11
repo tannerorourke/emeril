@@ -1,0 +1,316 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:emily:memory:record",
+  "title": "Memory record",
+  "description": "One typed memory. Readers accept every schema_version; writers emit the latest.",
+  "type": "object",
+  "$defs": {
+    "id": {"type": "string", "minLength": 1, "description": "Sortable record id."},
+    "timestamp": {"type": "string", "format": "date-time"},
+    "nullable_timestamp": {"type": ["string", "null"], "format": "date-time"},
+    "relevance_profile": {
+      "description": "Declared relevance over time. The shape picks the curve; the other keys are its parameters.",
+      "oneOf": [
+        {
+          "title": "decay",
+          "description": "No declared curve (shape 1.0); relevance over time comes from activation alone.",
+          "type": "object",
+          "properties": {
+            "shape": {"const": "decay"},
+            "half_life_days": {"type": "number", "exclusiveMinimum": 0, "default": 30, "description": "Activation half-life h: 30 for episodic gists, 90 for temporal facts."}
+          },
+          "required": ["shape"],
+          "additionalProperties": false
+        },
+        {
+          "title": "constant",
+          "description": "1.0 forever. The core-memory shape when maturity is also at the ceiling.",
+          "type": "object",
+          "properties": {"shape": {"const": "constant"}},
+          "required": ["shape"],
+          "additionalProperties": false
+        },
+        {
+          "title": "windowed",
+          "description": "1.0 inside the window; after expiry a floor decaying with a half-life.",
+          "type": "object",
+          "properties": {
+            "shape": {"const": "windowed"},
+            "window_start": {"$ref": "#/$defs/timestamp"},
+            "window_end": {"$ref": "#/$defs/timestamp"},
+            "floor": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.2},
+            "half_life_days": {"type": "number", "exclusiveMinimum": 0, "default": 60}
+          },
+          "required": ["shape", "window_end"],
+          "additionalProperties": false
+        },
+        {
+          "title": "until_resolved",
+          "description": "A boost while the resolution is open; flagged for closing once stale.",
+          "type": "object",
+          "properties": {
+            "shape": {"const": "until_resolved"},
+            "boost": {"type": "number", "minimum": 1, "maximum": 1.5, "default": 1.5},
+            "stale_after_days": {"type": "integer", "minimum": 1, "default": 90}
+          },
+          "required": ["shape"],
+          "additionalProperties": false
+        },
+        {
+          "title": "trigger",
+          "description": "0 until ramp_days before the cue date, rising to 1.0 at the cue, held through the grace window, then missed.",
+          "type": "object",
+          "properties": {
+            "shape": {"const": "trigger"},
+            "cue_at": {"$ref": "#/$defs/timestamp"},
+            "ramp_days": {"type": "integer", "minimum": 0, "default": 14},
+            "grace_days": {"type": "integer", "minimum": 0, "default": 7},
+            "miss_policy": {"enum": ["close_missed"], "default": "close_missed"}
+          },
+          "required": ["shape", "cue_at"],
+          "additionalProperties": false
+        },
+        {
+          "title": "cyclical",
+          "description": "The trigger ramp repeated every period, with a baseline between.",
+          "type": "object",
+          "properties": {
+            "shape": {"const": "cyclical"},
+            "cue_at": {"$ref": "#/$defs/timestamp", "description": "Anchor occurrence of the cue."},
+            "period_days": {"type": "integer", "minimum": 1, "default": 365},
+            "ramp_days": {"type": "integer", "minimum": 0, "default": 14},
+            "grace_days": {"type": "integer", "minimum": 0, "default": 7},
+            "baseline": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.2}
+          },
+          "required": ["shape", "cue_at"],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "properties": {
+    "id": {"$ref": "#/$defs/id"},
+    "schema_version": {"const": 1},
+    "store": {"enum": ["episodic", "semantic", "procedural", "implicit"]},
+    "project": {"type": ["string", "null"], "description": "Scope; null when unscoped."},
+    "method": {"type": "string", "minLength": 1, "description": "The consolidation method that wrote the record; credit attaches here."},
+    "lifecycle": {"enum": ["durable_fact", "temporal_fact", "open_intention", "bounded_directive", "trigger_event"]},
+    "resolution": {"enum": ["open", "done", "abandoned", "superseded", "missed", null], "description": "Only for lifecycle types that resolve."},
+    "relevance_profile": {"$ref": "#/$defs/relevance_profile"},
+    "valid_from": {"$ref": "#/$defs/timestamp"},
+    "valid_until": {"$ref": "#/$defs/nullable_timestamp"},
+    "status": {"enum": ["active", "historical", "archived"]},
+    "maturity": {"type": "number", "minimum": 0, "maximum": 1, "description": "At 1.0 a record is a valid stopping point for perception and a core candidate."},
+    "activation": {
+      "type": "object",
+      "description": "Decayed sum of retrievals, updated lazily.",
+      "properties": {
+        "value": {"type": "number", "minimum": 0},
+        "at": {"$ref": "#/$defs/timestamp"}
+      },
+      "required": ["value", "at"],
+      "additionalProperties": false
+    },
+    "access": {
+      "type": "object",
+      "properties": {
+        "memory": {"type": "integer", "minimum": 0, "description": "Retrievals of the record itself."},
+        "total": {"type": "integer", "minimum": 0, "description": "Adds events on the provenance source."},
+        "by_surface": {
+          "type": "object",
+          "description": "Hits per granularity.",
+          "properties": {
+            "description": {"type": "integer", "minimum": 0},
+            "details": {"type": "integer", "minimum": 0},
+            "summary": {"type": "integer", "minimum": 0}
+          },
+          "additionalProperties": false
+        },
+        "last": {"$ref": "#/$defs/nullable_timestamp"}
+      },
+      "required": ["memory", "total", "by_surface", "last"],
+      "additionalProperties": false
+    },
+    "injections": {
+      "type": "object",
+      "properties": {
+        "count": {"type": "integer", "minimum": 0},
+        "utilized": {"type": "integer", "minimum": 0},
+        "harmful": {"type": "integer", "minimum": 0}
+      },
+      "required": ["count", "utilized", "harmful"],
+      "additionalProperties": false
+    },
+    "encoding": {
+      "type": "object",
+      "description": "Context at the moment the record formed; reinstated context is the cue it answers to.",
+      "properties": {
+        "task": {"type": ["string", "null"]},
+        "entities": {"type": "array", "items": {"type": "string"}},
+        "session": {"type": ["string", "null"]},
+        "at": {"$ref": "#/$defs/timestamp"}
+      },
+      "required": ["task", "entities", "session", "at"],
+      "additionalProperties": false
+    },
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "class": {"enum": ["corpus", "episode", "ledger", "trace"]},
+        "source": {"type": "string", "minLength": 1, "description": "Source id: a path for corpus, a session id for episode, and so on."},
+        "hash": {"type": "string", "pattern": "^sha256:.+"},
+        "depth": {"enum": ["summary", "gist", "chunk"], "description": "How deep the source was perceived."},
+        "perceived_at": {"$ref": "#/$defs/timestamp"}
+      },
+      "required": ["class", "source", "hash", "depth", "perceived_at"],
+      "additionalProperties": false
+    },
+    "version": {
+      "type": "object",
+      "description": "Version chain, written on contradiction or source drift.",
+      "properties": {
+        "predecessor": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "successor": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]}
+      },
+      "required": ["predecessor", "successor"],
+      "additionalProperties": false
+    },
+    "revived": {"type": "integer", "minimum": 0, "default": 0, "description": "Times an archived record returned to active."},
+    "description": {"type": "string", "minLength": 1, "description": "The gist, ten words at most."},
+    "details": {"type": ["string", "null"], "description": "The chunk, only when the gist is not enough."},
+    "summary": {"type": ["string", "null"], "description": "Files only: the per-file gist perception caches."}
+  },
+  "required": [
+    "id", "schema_version", "store", "project", "method", "lifecycle",
+    "relevance_profile", "valid_from", "valid_until", "status", "maturity",
+    "activation", "access", "injections", "encoding", "provenance", "description"
+  ],
+  "additionalProperties": false,
+  "examples": [
+    {
+      "id": "m_01JA0000000000000000000001",
+      "schema_version": 1,
+      "store": "semantic",
+      "project": null,
+      "method": "typed-extraction-v1",
+      "lifecycle": "durable_fact",
+      "resolution": null,
+      "relevance_profile": {"shape": "constant"},
+      "valid_from": "2026-10-10T18:02:00Z",
+      "valid_until": null,
+      "status": "active",
+      "maturity": 1.0,
+      "activation": {"value": 2.4, "at": "2026-10-10T18:02:00Z"},
+      "access": {"memory": 4, "total": 4, "by_surface": {"description": 4}, "last": "2026-10-10T18:02:00Z"},
+      "injections": {"count": 6, "utilized": 4, "harmful": 0},
+      "encoding": {"task": "profile setup", "entities": ["birthday"], "session": "s_41c", "at": "2026-09-01T09:00:00Z"},
+      "provenance": {"class": "episode", "source": "s_41c", "hash": "sha256:3b1f", "depth": "gist", "perceived_at": "2026-09-01T09:05:00Z"},
+      "description": "Birthday is 10/14"
+    },
+    {
+      "id": "m_01JA0000000000000000000002",
+      "schema_version": 1,
+      "store": "semantic",
+      "project": null,
+      "method": "typed-extraction-v1",
+      "lifecycle": "temporal_fact",
+      "resolution": null,
+      "relevance_profile": {"shape": "decay", "half_life_days": 90},
+      "valid_from": "2026-08-02T12:00:00Z",
+      "valid_until": null,
+      "status": "active",
+      "maturity": 0.6,
+      "activation": {"value": 1.1, "at": "2026-10-01T08:00:00Z"},
+      "access": {"memory": 2, "total": 2, "by_surface": {"description": 2}, "last": "2026-10-01T08:00:00Z"},
+      "injections": {"count": 3, "utilized": 2, "harmful": 0},
+      "encoding": {"task": "trip planning", "entities": ["climbing", "mountains"], "session": "s_77a", "at": "2026-08-02T12:00:00Z"},
+      "provenance": {"class": "episode", "source": "s_77a", "hash": "sha256:9d02", "depth": "gist", "perceived_at": "2026-08-02T12:10:00Z"},
+      "version": {"predecessor": null, "successor": null},
+      "description": "User climbs mountains"
+    },
+    {
+      "id": "m_01JA0000000000000000000003",
+      "schema_version": 1,
+      "store": "semantic",
+      "project": "emily",
+      "method": "typed-extraction-v1",
+      "lifecycle": "open_intention",
+      "resolution": "open",
+      "relevance_profile": {"shape": "until_resolved", "boost": 1.5, "stale_after_days": 90},
+      "valid_from": "2026-10-10T18:02:00Z",
+      "valid_until": null,
+      "status": "active",
+      "maturity": 0.4,
+      "activation": {"value": 1.8, "at": "2026-10-10T18:02:00Z"},
+      "access": {"memory": 3, "total": 5, "by_surface": {"description": 3, "details": 1}, "last": "2026-10-10T18:02:00Z"},
+      "injections": {"count": 2, "utilized": 1, "harmful": 0},
+      "encoding": {"task": "stage 2 planning", "entities": ["emily", "memory-plan"], "session": "s_9f2", "at": "2026-10-10T18:02:00Z"},
+      "provenance": {"class": "corpus", "source": "notes/emily/memory-layers.md", "hash": "sha256:ab12", "depth": "chunk", "perceived_at": "2026-10-10T18:00:00Z"},
+      "description": "Finish the two design docs before revising the plans",
+      "details": "Gaps worked through 2026-10-10; plans revised after."
+    },
+    {
+      "id": "m_01JA0000000000000000000004",
+      "schema_version": 1,
+      "store": "procedural",
+      "project": "alpha",
+      "method": "typed-extraction-v1",
+      "lifecycle": "bounded_directive",
+      "resolution": null,
+      "relevance_profile": {"shape": "windowed", "window_start": "2026-10-01T00:00:00Z", "window_end": "2026-10-31T23:59:59Z", "floor": 0.2, "half_life_days": 60},
+      "valid_from": "2026-10-01T00:00:00Z",
+      "valid_until": "2026-10-31T23:59:59Z",
+      "status": "active",
+      "maturity": 0.5,
+      "activation": {"value": 0.0, "at": "2026-10-01T00:00:00Z"},
+      "access": {"memory": 0, "total": 0, "by_surface": {}, "last": null},
+      "injections": {"count": 0, "utilized": 0, "harmful": 0},
+      "encoding": {"task": "weekly review", "entities": ["alpha"], "session": "s_5d0", "at": "2026-10-01T00:00:00Z"},
+      "provenance": {"class": "ledger", "source": "notes/Reminders.md#L12", "hash": "sha256:c7e4", "depth": "gist", "perceived_at": "2026-10-01T00:05:00Z"},
+      "description": "Prioritize project alpha for the next month"
+    },
+    {
+      "id": "m_01JA0000000000000000000005",
+      "schema_version": 1,
+      "store": "episodic",
+      "project": null,
+      "method": "typed-extraction-v1",
+      "lifecycle": "trigger_event",
+      "resolution": "open",
+      "relevance_profile": {"shape": "trigger", "cue_at": "2026-10-14T00:00:00Z", "ramp_days": 14, "grace_days": 7, "miss_policy": "close_missed"},
+      "valid_from": "2026-10-13T09:00:00Z",
+      "valid_until": null,
+      "status": "active",
+      "maturity": 0.3,
+      "activation": {"value": 0.5, "at": "2026-10-13T09:00:00Z"},
+      "access": {"memory": 1, "total": 1, "by_surface": {"description": 1}, "last": "2026-10-13T09:00:00Z"},
+      "injections": {"count": 0, "utilized": 0, "harmful": 0},
+      "encoding": {"task": null, "entities": ["birthday"], "session": "s_a10", "at": "2026-10-13T09:00:00Z"},
+      "provenance": {"class": "trace", "source": "traces/alpha/run-0042.json", "hash": "sha256:5e88", "depth": "gist", "perceived_at": "2026-10-13T09:01:00Z"},
+      "description": "Birthday tomorrow, bring it up"
+    },
+    {
+      "id": "m_01JA0000000000000000000006",
+      "schema_version": 1,
+      "store": "semantic",
+      "project": null,
+      "method": "consolidation-v1",
+      "lifecycle": "durable_fact",
+      "resolution": null,
+      "relevance_profile": {"shape": "cyclical", "cue_at": "2026-10-14T00:00:00Z", "period_days": 365, "ramp_days": 14, "grace_days": 7, "baseline": 0.2},
+      "valid_from": "2026-01-05T00:00:00Z",
+      "valid_until": null,
+      "status": "archived",
+      "maturity": 0.8,
+      "activation": {"value": 0.04, "at": "2026-09-01T00:00:00Z"},
+      "access": {"memory": 1, "total": 3, "by_surface": {"summary": 1}, "last": "2026-02-01T00:00:00Z"},
+      "injections": {"count": 1, "utilized": 0, "harmful": 0},
+      "encoding": {"task": "calendar sync", "entities": ["anniversary"], "session": "s_b33", "at": "2026-01-05T00:00:00Z"},
+      "provenance": {"class": "corpus", "source": "notes/dates.md", "hash": "sha256:f001", "depth": "summary", "perceived_at": "2026-01-05T00:10:00Z"},
+      "version": {"predecessor": "m_01JA0000000000000000000002", "successor": null},
+      "revived": 1,
+      "description": "Anniversary dinner every October",
+      "summary": "Recurring dates list."
+    }
+  ]
+}

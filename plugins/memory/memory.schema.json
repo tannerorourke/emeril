@@ -1,0 +1,347 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:emily:memory:tools",
+  "title": "Memory tool surface",
+  "description": "Request and response for each of the six memory tools. A host implements this file as written; the schema_version const is the compatibility gate.",
+  "$defs": {
+    "id": {"type": "string", "minLength": 1},
+    "timestamp": {"type": "string", "format": "date-time"},
+    "session": {"type": "string", "minLength": 1, "description": "Host session id."},
+    "budget_class": {
+      "enum": ["0", "S", "M", "L"],
+      "description": "Token budget for the recalled block: 0 none, S 300, M 800, L 1500. Default M."
+    },
+    "depth": {"enum": ["summary", "gist", "chunk"], "description": "Representation depth, cheapest first."},
+    "suppress_mode": {
+      "enum": ["intrusive", "obstructive"],
+      "description": "Intrusive: surfaced out of context. Obstructive: a settled conclusion was served while it was being reopened."
+    },
+    "memory_open_request": {
+      "title": "memory_open request",
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "session": {"$ref": "#/$defs/session"},
+        "project": {"type": "string"}
+      },
+      "required": ["schema_version", "session"],
+      "additionalProperties": false,
+      "examples": [
+        {"schema_version": 1, "session": "s_9f2"},
+        {"schema_version": 1, "session": "s_9f2", "project": "alpha"}
+      ]
+    },
+    "memory_open_response": {
+      "title": "memory_open response",
+      "description": "The prefix, frozen for the session. Target 1500 tokens, cap 2500; lowest-salience summaries drop first.",
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "session": {"$ref": "#/$defs/session"},
+        "prefix": {
+          "type": "object",
+          "properties": {
+            "core_memories": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {"id": {"$ref": "#/$defs/id"}, "description": {"type": "string"}},
+                "required": ["id", "description"],
+                "additionalProperties": false
+              }
+            },
+            "open_loops": {
+              "type": "array",
+              "description": "Open intentions and active triggers.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {"$ref": "#/$defs/id"},
+                  "description": {"type": "string"},
+                  "lifecycle": {"enum": ["open_intention", "trigger_event"]},
+                  "stale": {"type": "boolean", "description": "Unresolved past its stale_after_days; flagged for closing."}
+                },
+                "required": ["id", "description", "lifecycle", "stale"],
+                "additionalProperties": false
+              }
+            },
+            "recent_sessions": {
+              "type": "array",
+              "description": "Summaries of sessions closed inside the summary window.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "session": {"$ref": "#/$defs/session"},
+                  "project": {"type": ["string", "null"]},
+                  "closed_at": {"$ref": "#/$defs/timestamp"},
+                  "summary": {"type": "string"}
+                },
+                "required": ["session", "project", "closed_at", "summary"],
+                "additionalProperties": false
+              }
+            },
+            "active_tasks": {"type": "array", "items": {"type": "string"}},
+            "entities": {"type": "array", "items": {"type": "string"}},
+            "open_sessions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {"session": {"$ref": "#/$defs/session"}, "project": {"type": ["string", "null"]}},
+                "required": ["session", "project"],
+                "additionalProperties": false
+              }
+            },
+            "last_consolidation": {"oneOf": [{"$ref": "#/$defs/timestamp"}, {"type": "null"}]},
+            "token_count": {"type": "integer", "minimum": 0, "maximum": 2500}
+          },
+          "required": ["core_memories", "open_loops", "recent_sessions", "active_tasks", "entities", "open_sessions", "last_consolidation", "token_count"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["schema_version", "session", "prefix"],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "schema_version": 1,
+          "session": "s_9f2",
+          "prefix": {
+            "core_memories": [{"id": "m_01JA0000000000000000000001", "description": "Birthday is 10/14"}],
+            "open_loops": [
+              {"id": "m_01JA0000000000000000000003", "description": "Finish the two design docs before revising the plans", "lifecycle": "open_intention", "stale": false}
+            ],
+            "recent_sessions": [
+              {"session": "s_8c1", "project": "emily", "closed_at": "2026-10-09T21:40:00Z", "summary": "Worked through the record schema gaps."}
+            ],
+            "active_tasks": ["stage 2 planning"],
+            "entities": ["emily", "memory-plan"],
+            "open_sessions": [{"session": "s_a10", "project": "alpha"}],
+            "last_consolidation": "2026-10-10T03:00:00Z",
+            "token_count": 412
+          }
+        },
+        {
+          "schema_version": 1,
+          "session": "s_new",
+          "prefix": {
+            "core_memories": [],
+            "open_loops": [],
+            "recent_sessions": [],
+            "active_tasks": [],
+            "entities": [],
+            "open_sessions": [],
+            "last_consolidation": null,
+            "token_count": 38
+          }
+        }
+      ]
+    },
+    "memory_recall_request": {
+      "title": "memory_recall request",
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "cue": {"type": "string", "minLength": 1, "description": "The user input plus recent salient state."},
+        "budget_class": {"$ref": "#/$defs/budget_class", "default": "M"},
+        "project": {"type": "string", "description": "A boost through project edges, never a filter."},
+        "session": {"$ref": "#/$defs/session", "description": "Scopes the activation set and suppression set."}
+      },
+      "required": ["schema_version", "cue", "budget_class"],
+      "additionalProperties": false,
+      "examples": [
+        {"schema_version": 1, "cue": "what was left on the memory plan?", "budget_class": "M"},
+        {"schema_version": 1, "cue": "ok", "budget_class": "0", "session": "s_9f2"},
+        {"schema_version": 1, "cue": "birthday plans", "budget_class": "L", "project": "alpha", "session": "s_9f2"}
+      ]
+    },
+    "memory_recall_response": {
+      "title": "memory_recall response",
+      "description": "At most 8 records, nothing scoring below 0.15, within the budget class. Empty when nothing clears the threshold.",
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "budget_class": {"$ref": "#/$defs/budget_class"},
+        "token_count": {"type": "integer", "minimum": 0, "maximum": 1500},
+        "records": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {"$ref": "#/$defs/id"},
+              "injection_id": {"$ref": "#/$defs/id", "description": "Id of the injection event; labels attach here."},
+              "description": {"type": "string"},
+              "details": {"type": ["string", "null"]},
+              "score": {
+                "type": ["number", "null"],
+                "minimum": 0,
+                "description": "hybrid_score x relevance x maturity factor x injection_value; null for activation-set records re-injected without scoring."
+              },
+              "reinjected": {"type": "boolean", "description": "True when carried from the activation set."}
+            },
+            "required": ["id", "injection_id", "description", "details", "score", "reinjected"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["schema_version", "budget_class", "token_count", "records"],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "schema_version": 1,
+          "budget_class": "M",
+          "token_count": 96,
+          "records": [
+            {"id": "m_01JA0000000000000000000003", "injection_id": "i_01JB0000000000000000000001", "description": "Finish the two design docs before revising the plans", "details": null, "score": 0.62, "reinjected": false},
+            {"id": "m_01JA0000000000000000000001", "injection_id": "i_01JB0000000000000000000002", "description": "Birthday is 10/14", "details": null, "score": null, "reinjected": true}
+          ]
+        },
+        {"schema_version": 1, "budget_class": "0", "token_count": 0, "records": []}
+      ]
+    },
+    "memory_peek_request": {
+      "title": "memory_peek request",
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "path": {"type": "string", "minLength": 1, "description": "Corpus path."},
+        "depth": {"$ref": "#/$defs/depth"}
+      },
+      "required": ["schema_version", "path", "depth"],
+      "additionalProperties": false,
+      "examples": [
+        {"schema_version": 1, "path": "notes/emily/memory-layers.md", "depth": "gist"},
+        {"schema_version": 1, "path": "notes/emily/memory-layers.md", "depth": "chunk"}
+      ]
+    },
+    "memory_peek_response": {
+      "title": "memory_peek response",
+      "description": "The cheapest cached representation at or above the requested depth. Not cached means found is false and Claude reads the file.",
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "path": {"type": "string"},
+        "found": {"type": "boolean"},
+        "depth": {"oneOf": [{"$ref": "#/$defs/depth"}, {"type": "null"}], "description": "Depth actually served; null when not found."},
+        "text": {"type": ["string", "null"]},
+        "token_count": {"type": "integer", "minimum": 0}
+      },
+      "required": ["schema_version", "path", "found", "depth", "text", "token_count"],
+      "additionalProperties": false,
+      "examples": [
+        {"schema_version": 1, "path": "notes/emily/memory-layers.md", "found": true, "depth": "gist", "text": "Store-side spec: records, lifecycle, activation, consolidation.", "token_count": 14},
+        {"schema_version": 1, "path": "notes/unseen.md", "found": false, "depth": null, "text": null, "token_count": 0}
+      ]
+    },
+    "memory_write_request": {
+      "title": "memory_write request",
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "record": {"$ref": "urn:emily:memory:record"}
+      },
+      "required": ["schema_version", "record"],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "schema_version": 1,
+          "record": {
+            "id": "m_01JA0000000000000000000007",
+            "schema_version": 1,
+            "store": "semantic",
+            "project": null,
+            "method": "hand-written",
+            "lifecycle": "durable_fact",
+            "resolution": null,
+            "relevance_profile": {"shape": "constant"},
+            "valid_from": "2026-10-10T18:02:00Z",
+            "valid_until": null,
+            "status": "active",
+            "maturity": 0.5,
+            "activation": {"value": 0, "at": "2026-10-10T18:02:00Z"},
+            "access": {"memory": 0, "total": 0, "by_surface": {}, "last": null},
+            "injections": {"count": 0, "utilized": 0, "harmful": 0},
+            "encoding": {"task": null, "entities": [], "session": null, "at": "2026-10-10T18:02:00Z"},
+            "provenance": {"class": "episode", "source": "s_9f2", "hash": "sha256:0a0a", "depth": "gist", "perceived_at": "2026-10-10T18:02:00Z"},
+            "description": "Prefers plain text over rich formatting"
+          }
+        }
+      ]
+    },
+    "memory_write_response": {
+      "title": "memory_write response",
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "written": {"type": "boolean"},
+        "errors": {"type": "array", "items": {"type": "string"}, "description": "Validation failures when written is false."}
+      },
+      "required": ["schema_version", "id", "written", "errors"],
+      "additionalProperties": false,
+      "examples": [
+        {"schema_version": 1, "id": "m_01JA0000000000000000000007", "written": true, "errors": []},
+        {"schema_version": 1, "id": "m_01JA0000000000000000000008", "written": false, "errors": ["maturity: 1.4 is greater than the maximum of 1"]}
+      ]
+    },
+    "memory_suppress_request": {
+      "title": "memory_suppress request",
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "ids": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true, "description": "Record ids to drop for the rest of the session."},
+        "mode": {"$ref": "#/$defs/suppress_mode"},
+        "session": {"$ref": "#/$defs/session"}
+      },
+      "required": ["schema_version", "ids", "mode"],
+      "additionalProperties": false,
+      "examples": [
+        {"schema_version": 1, "ids": ["m_01JA0000000000000000000003"], "mode": "intrusive"},
+        {"schema_version": 1, "ids": ["m_01JA0000000000000000000003", "m_01JA0000000000000000000001"], "mode": "obstructive", "session": "s_9f2"}
+      ]
+    },
+    "memory_suppress_response": {
+      "title": "memory_suppress response",
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "suppressed": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+        "labeled_injections": {"type": "integer", "minimum": 0, "description": "Injections labelled with the mode."}
+      },
+      "required": ["schema_version", "suppressed", "labeled_injections"],
+      "additionalProperties": false,
+      "examples": [
+        {"schema_version": 1, "suppressed": ["m_01JA0000000000000000000003"], "labeled_injections": 1}
+      ]
+    },
+    "memory_close_request": {
+      "title": "memory_close request",
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "session": {"$ref": "#/$defs/session"},
+        "transcript_path": {"type": "string", "description": "Host transcript, read by the service into the episode."}
+      },
+      "required": ["schema_version", "session"],
+      "additionalProperties": false,
+      "examples": [
+        {"schema_version": 1, "session": "s_9f2"},
+        {"schema_version": 1, "session": "s_9f2", "transcript_path": "~/.claude/projects/alpha/s_9f2.jsonl"}
+      ]
+    },
+    "memory_close_response": {
+      "title": "memory_close response",
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1},
+        "session": {"$ref": "#/$defs/session"},
+        "closed": {"type": "boolean"},
+        "summary_queued": {"type": "boolean", "description": "The summary is generated off the close path."}
+      },
+      "required": ["schema_version", "session", "closed", "summary_queued"],
+      "additionalProperties": false,
+      "examples": [
+        {"schema_version": 1, "session": "s_9f2", "closed": true, "summary_queued": true}
+      ]
+    }
+  }
+}
