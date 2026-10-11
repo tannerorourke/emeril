@@ -1,0 +1,6 @@
+# Python caches, virtualenvs, and personal profiles.
+__pycache__/
+*.pyc
+.venv/
+profile.json
+!profile.example.json

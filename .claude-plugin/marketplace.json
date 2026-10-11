@@ -1,0 +1,12 @@
+{
+  "name": "emily",
+  "description": "Claude Code plugins for plan-driven project execution.",
+  "owner": {"name": "Tanner O'Rourke"},
+  "plugins": [
+    {
+      "name": "executor",
+      "source": "./plugins/executor",
+      "description": "Project executor that compiles plans into contracted checkpoints, briefs cheap delegates, gates their work, and writes a trace at close."
+    }
+  ]
+}

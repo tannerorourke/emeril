@@ -1,0 +1,44 @@
+"""Resolve the executor profile: real copy overlaid on the shipped example.
+
+Used by: sibling scripts (import profile; profile.get('traces_dir')) and the CLI
+  python3 profile.py [key]
+Real copy: ~/.claude/emily/profile.json, or the path in env var EMILY_PROFILE (must exist).
+"""
+import json
+import os
+import sys
+from pathlib import Path
+
+EXAMPLE = Path(__file__).resolve().parent.parent / "profile.example.json"
+DEFAULT = "~/.claude/emily/profile.json"
+
+
+def _expand(value):
+    # -- only strings are paths
+    return os.path.expandvars(os.path.expanduser(value)) if isinstance(value, str) else value
+
+
+def load() -> dict:
+    profile = json.loads(EXAMPLE.read_text())
+    override = os.environ.get("EMILY_PROFILE")
+    real = Path(os.path.expanduser(override or DEFAULT))
+    # -- a named profile must exist; only the default may be absent
+    if override and not real.is_file():
+        sys.exit(f"EMILY_PROFILE not found: {real}")
+    if real.is_file():
+        profile.update(json.loads(real.read_text()))
+    return {k: _expand(v) for k, v in profile.items()}
+
+
+def get(key):
+    return load()[key]
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        print(json.dumps(load(), indent=2))
+    elif sys.argv[1] in load():
+        print(get(sys.argv[1]))
+    else:
+        print(f"unknown profile key: {sys.argv[1]}", file=sys.stderr)
+        sys.exit(2)
