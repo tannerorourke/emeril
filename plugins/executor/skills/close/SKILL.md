@@ -18,7 +18,7 @@ The trace records what the loop did and where the contracts failed. The delegato
 2. Run, from the working dir the briefs used:
 
 ```
-python3 ${CLAUDE_PLUGIN_ROOT}/scripts/close.py --project NAME --plan PLAN.md [--cwd DIR] \
+python3 ${CLAUDE_PLUGIN_ROOT}/scripts/close.py --project NAME --plan <plan>.md [--cwd DIR] \
   --decision "..." --friction "..." --outcome 1=accepted --outcome 2=rejected \
   --verifier-fail 2 --rework-contract 3
 ```

@@ -23,11 +23,11 @@ python3 plugins/executor/scripts/profile.py traces_dir # one value
 
 ## The loop
 
-A plan holds checkpoints, each a four-field contract (Inputs, Deliverable, Acceptance, Non-goals). The delegator session runs the skills in order:
+A project holds any number of plan files; each holds checkpoints, each a four-field contract (Inputs, Deliverable, Acceptance, Non-goals). The delegator session runs the skills in order:
 
 | Skill | Does |
 |---|---|
-| `contract` | writes and upgrades checkpoints; `scripts/contract_check.py PLAN.md` checks them |
+| `contract` | writes and upgrades checkpoints; `scripts/contract_check.py <plan>.md` checks them |
 | `brief` | renders one checkpoint into a delegate brief (`scripts/brief.py`, under 2,000 tokens) |
 | `verify` | gate first (`scripts/gate.py`, run on the implementer's SubagentStop), then the `verifier` agent on the clauses the gate could not run |
 | `close` | writes the run's trace to `<traces_dir>/<project>/<run_id>.json` (`scripts/close.py`) |

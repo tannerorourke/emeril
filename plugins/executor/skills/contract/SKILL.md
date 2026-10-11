@@ -1,6 +1,6 @@
 ---
 name: contract
-description: Write, upgrade, or check plan checkpoints as four-field contracts (Inputs, Deliverable, Acceptance, Non-goals). Use when drafting a PLAN.md, adding or rewriting a checkpoint, upgrading an old checkpoint to the contract, or checking that a plan's checkpoints are well formed before work starts.
+description: Write, upgrade, or check plan checkpoints as four-field contracts (Inputs, Deliverable, Acceptance, Non-goals). Use when drafting a plan, adding or rewriting a checkpoint, upgrading an old checkpoint to the contract, or checking that a plan's checkpoints are well formed before work starts.
 ---
 
 # Contract
@@ -57,14 +57,14 @@ Map existing prose onto the four fields without dropping content. Keep each stat
 
 ## Starting a plan
 
-Copy `PLAN.template.md` from this skill's directory into the project as `PLAN.md`, then replace the goal, decisions, and example checkpoint.
+A project holds any number of plans, one per intent, in its plan directory. Copy `plan.template.md` from this skill's directory there as `<intent>-plan.md`, then replace the goal, decisions, and example checkpoint. Checkpoint numbers are scoped to their plan.
 
 ## Check after every edit
 
 Run the checker on the plan after every edit and fix what it names:
 
 ```
-python3 ${CLAUDE_PLUGIN_ROOT}/scripts/contract_check.py PLAN.md
+python3 ${CLAUDE_PLUGIN_ROOT}/scripts/contract_check.py <plan>.md
 ```
 
 Failures print one per line, such as `Checkpoint 3: missing Non-goals`. Exit 0 prints `ok: <n> checkpoints`; exit 1 means failures; exit 2 means the file has no checkpoints. `--json` prints the parsed checkpoints. The checker reads markdown only and never runs acceptance commands.

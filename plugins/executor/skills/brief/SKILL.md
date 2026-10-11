@@ -13,7 +13,7 @@ A delegate gets the contract and nothing else. The brief is its whole prompt.
 2. Render the brief:
 
 ```
-python3 ${CLAUDE_PLUGIN_ROOT}/scripts/brief.py PLAN.md <N> [--cwd DIR] [--excerpt PATH[:START-END] ...]
+python3 ${CLAUDE_PLUGIN_ROOT}/scripts/brief.py <plan>.md <N> [--cwd DIR] [--excerpt PATH[:START-END] ...]
 ```
 
    Name only the excerpts the delegate needs; each is inlined, nothing else is. The estimate prints on stderr. Exit 1 means it is over 2000 tokens: trim the excerpts or split the checkpoint. The first line is a header comment naming plan, checkpoint, and working dir (default: the current dir); keep it, the gate hook reads it. For the verifier, the verify skill renders the brief with `--verifier`.
