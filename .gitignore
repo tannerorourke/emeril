@@ -4,3 +4,8 @@ __pycache__/
 .venv/
 profile.json
 !profile.example.json
+
+# Local credentials.
+pg.env
+*.env
+!*.example.env

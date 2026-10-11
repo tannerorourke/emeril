@@ -1,0 +1,77 @@
+"""Memory MCP service: the six memory tools over streamable HTTP on 127.0.0.1, embedder loaded once.
+Also serves the hook routes (POST /hook/<event>, see hooks.py) and runs the summary thread (summary.py).
+
+Used by: the emily-memory systemd user unit (scripts/service.py install|start|stop|status), or by hand
+  python3 -m emily_memory.service        (cwd: the memory plugin directory)
+Port: profile key memory_port. Endpoint: http://127.0.0.1:<port>/mcp
+Requests are validated against memory.schema.json; responses are not (tests do that).
+Each call logs '<tool> <ms> ms' to stdout.
+"""
+import json
+import time
+
+import anyio
+import mcp_types as types
+import uvicorn
+from mcp.server.lowlevel.server import Server
+
+from emily_memory import hooks, peek, recall, schemas, sessions, summary, write
+from emily_memory.store import Store
+
+HANDLERS = {
+    "memory_open": lambda s, r: (sessions.open_session(s, r), None),
+    "memory_recall": lambda s, r: (recall.recall(s, r), None),
+    "memory_peek": lambda s, r: (peek.memory_peek(s, r), None),
+    "memory_write": write.write,
+    "memory_suppress": write.suppress,
+    "memory_close": sessions.close,
+}
+REQUESTS = {t: schemas.validator(f"{t}_request") for t in schemas.TOOLS}
+LISTING = types.ListToolsResult(tools=[
+    types.Tool(name=t, description=schemas.TOOLS_SCHEMA["$defs"][f"{t}_request"]["title"].replace(" request", "")
+               + ": " + schemas.TOOLS_SCHEMA["$defs"][f"{t}_response"].get("description", ""),
+               inputSchema=schemas.input_schema(t))
+    for t in schemas.TOOLS
+])
+
+
+def build(store):
+    async def list_tools(ctx, params):
+        return LISTING
+
+    async def call_tool(ctx, params):
+        name, args = params.name, params.arguments or {}
+        errors = list(REQUESTS[name].iter_errors(args))
+        # -- a malformed record is memory_write's own answer, not a protocol error
+        if errors and not (name == "memory_write" and all(e.absolute_path and e.absolute_path[0] == "record"
+                                                          for e in errors)):
+            return types.CallToolResult(content=[types.TextContent(text="; ".join(e.message for e in errors))],
+                                        isError=True)
+        t0 = time.perf_counter()
+
+        def run():
+            with store.lock:
+                return HANDLERS[name](store, args)
+
+        result, note = await anyio.to_thread.run_sync(run)
+        print(f"{name} {(time.perf_counter() - t0) * 1000:.1f} ms", flush=True)
+        return types.CallToolResult(content=[types.TextContent(text=note or json.dumps(result))],
+                                    structuredContent=result)
+
+    return Server("emily-memory", version="0.1.0", on_list_tools=list_tools, on_call_tool=call_tool)
+
+
+def main():
+    store = Store()
+    # -- warm the gist vectors and index pages so the first real recall is not the cold one
+    recall.rank(store, "warm up")
+    port = store.prof["memory_port"]
+    summary.start(store)
+    app = build(store).streamable_http_app(stateless_http=True, json_response=True, host="127.0.0.1",
+                                           custom_starlette_routes=hooks.routes(store))
+    print(f"emily-memory listening on 127.0.0.1:{port}", flush=True)
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

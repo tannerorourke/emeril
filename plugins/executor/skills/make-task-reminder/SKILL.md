@@ -23,7 +23,7 @@ Ledger access goes through `thoughts.py`; never edit the ledger by hand. `T` bel
 Use the first that exists:
 
 1. A tool named `capture` (Emily's inbound port). Pass raw, text, category, cue, lifecycle, route, source=claude-code, and the id.
-2. The ledger, when the host has a filesystem. Its path is never assumed; `thoughts.py` takes it from the profile (`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/profile.py" thoughts_ledger`). Run:
+2. The ledger, when the host has a filesystem. Its path is never assumed; `thoughts.py` takes it from the profile (`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/emily_profile.py" thoughts_ledger`). Run:
 
    `T add --category <category> --text "<text>" [--cue "<cue>"] [--project <repo>] [--record '<json>']`
 

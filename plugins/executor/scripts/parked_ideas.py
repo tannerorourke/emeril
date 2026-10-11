@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import profile
+import emily_profile as profile
 import thoughts
 
 

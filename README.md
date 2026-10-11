@@ -19,8 +19,8 @@ claude plugin install executor@emily
 The profile holds machine-specific paths (trace directory, thoughts ledger, thoughts inbox, and the memory corpus, transcripts, and store). The real copy lives at `~/.claude/emily/profile.json`; set `EMILY_PROFILE` to use another path. Any missing key falls back to `plugins/executor/profile.example.json`.
 
 ```
-python3 plugins/executor/scripts/profile.py            # whole resolved profile
-python3 plugins/executor/scripts/profile.py traces_dir # one value
+python3 plugins/executor/scripts/emily_profile.py            # whole resolved profile
+python3 plugins/executor/scripts/emily_profile.py traces_dir # one value
 ```
 
 ## The loop

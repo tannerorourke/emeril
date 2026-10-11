@@ -1,0 +1,8 @@
+psycopg[binary]
+pgvector
+jsonschema
+sentence-transformers
+pyyaml
+numpy
+mcp
+uvicorn

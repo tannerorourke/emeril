@@ -1,0 +1,22 @@
+# Memory store: Postgres 16 with pgvector, loopback only.
+# Run via scripts/db.py up; password comes from EMILY_PG_PASSWORD (pg.env).
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      POSTGRES_USER: emily
+      POSTGRES_DB: emily
+      POSTGRES_PASSWORD: ${EMILY_PG_PASSWORD:?set EMILY_PG_PASSWORD}
+    volumes:
+      - emily_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U emily -d emily"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  emily_pgdata:

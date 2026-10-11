@@ -24,7 +24,7 @@ from pathlib import Path
 import jsonschema
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import profile  # noqa: E402
+import emily_profile as profile  # noqa: E402
 from contract_check import parse  # noqa: E402
 
 SCHEMA = Path(__file__).resolve().parent.parent / "trace.schema.json"

@@ -1,0 +1,17 @@
+# Memory MCP service on loopback, as a systemd user unit. PATH carries claude for the summary calls.
+# Template: scripts/service.py install renders @PLUGIN@ and @PYTHON@ (as %h-relative when under home).
+[Unit]
+Description=Emily memory MCP service
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=@PLUGIN@
+ExecStart=@PYTHON@ -m emily_memory.service
+Environment=PYTHONUNBUFFERED=1 TQDM_DISABLE=1 PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Restart=on-failure
+RestartSec=5
+MemoryMax=4G
+
+[Install]
+WantedBy=default.target

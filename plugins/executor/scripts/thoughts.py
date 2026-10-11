@@ -20,7 +20,7 @@ import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-import profile
+import emily_profile as profile
 
 CATEGORIES = ["buy", "do", "schedule", "idea", "question", "note"]
 LINE = re.compile(r"^- \[(.)\] (\S+) \| (.*?) \| (.*?) \| (.*) \^(\w+)$")

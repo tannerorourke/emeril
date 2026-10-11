@@ -1,7 +1,7 @@
 """Resolve the executor profile: real copy overlaid on the shipped example.
 
-Used by: sibling scripts (import profile; profile.get('traces_dir')) and the CLI
-  python3 profile.py [key]
+Used by: sibling scripts (import emily_profile as profile; profile.get('traces_dir')) and the CLI
+  python3 emily_profile.py [key]
 Real copy: ~/.claude/emily/profile.json, or the path in env var EMILY_PROFILE (must exist).
 """
 import json
