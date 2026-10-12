@@ -20,6 +20,7 @@ Design
   transcripts: one episodes row per session file directly under a project dir (subagent logs skipped);
     project is the project dir name, trace holds message counts, no summary.
   auto_memory: markdown chunked like the corpus, path prefixed auto_memory: , provenance class corpus.
+A run that changed anything ends with a priors refresh, so new chunks and gist records are recallable at once.
 """
 import argparse
 import glob
@@ -454,6 +455,10 @@ def main():
         register_vector(conn)
         for group in [a.only] if a.only else GROUPS:
             run_group(conn, group, prof, a.dry_run)
+        if stats["changed"] and not a.dry_run:
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+            from emily_memory import priors
+            stats |= {f"priors_{k}": v for k, v in priors.refresh(conn, embed).items()}
     stats["elapsed_s"] = round(time.time() - t0, 1)
     print("summary " + " ".join(f"{k}={v}" for k, v in stats.items()) + (" (dry run)" if a.dry_run else ""))
 

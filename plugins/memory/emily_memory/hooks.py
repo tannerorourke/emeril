@@ -7,7 +7,8 @@ Used by: service.py; the scripts in scripts/hooks/ are the callers
   read           {session, path}  full Read of a corpus path -> {records}
   stop           {session, last_assistant_message, transcript_path?}  candidates, re-arm -> {candidates}
   close          {session, transcript_path?, project?, host?}  memory_close -> the tool response
-Each route calls the functions the tools use.
+Each route calls the functions the tools use. Writes hold the store lock; recall, the read path, does not.
+Each call logs 'hook <event> <ms> ms (waited <ms> ms)', the wait being time queued for the lock.
 """
 import time
 
@@ -59,7 +60,8 @@ def session_start(store, body):
 
 def prompt(store, body):
     session = body["session"]
-    sessions.register(store, session, body.get("host", HOST), body.get("project"), body.get("transcript_path"))
+    with store.lock:
+        sessions.register(store, session, body.get("host", HOST), body.get("project"), body.get("transcript_path"))
     if not body["prompt"].strip():
         return {"text": ""}
     req = {"schema_version": 1, "cue": body["prompt"], "budget_class": body.get("budget_class", "M"), "session": session}
@@ -85,6 +87,8 @@ def close(store, body):
 
 
 ROUTES = {"session_start": session_start, "prompt": prompt, "read": read, "stop": stop, "close": close}
+# -- prompt takes the lock itself, around its one write
+LOCKED = {"session_start", "read", "stop", "close"}
 
 
 def routes(store):
@@ -94,11 +98,14 @@ def routes(store):
             t0 = time.perf_counter()
 
             def run():
+                if event not in LOCKED:
+                    return time.perf_counter(), ROUTES[event](store, body)
                 with store.lock:
-                    return ROUTES[event](store, body)
+                    return time.perf_counter(), ROUTES[event](store, body)
 
-            out = await anyio.to_thread.run_sync(run)
-            print(f"hook {event} {(time.perf_counter() - t0) * 1000:.1f} ms", flush=True)
+            started, out = await anyio.to_thread.run_sync(run)
+            print(f"hook {event} {(time.perf_counter() - t0) * 1000:.1f} ms (waited {(started - t0) * 1000:.1f} ms)",
+                  flush=True)
             return JSONResponse(out)
         return endpoint
 

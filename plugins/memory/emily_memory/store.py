@@ -1,4 +1,4 @@
-"""Shared state for the memory tools: profile, one database connection, the embedder, token counts.
+"""Shared state for the memory tools: profile, a database connection per thread, the embedder, token counts.
 
 Used by: recall.py, prefix.py, peek.py, service.py, scripts/eval.py
 Embedder and tokenizer are the ones ingest wrote the chunks with; queries carry the model's
@@ -51,25 +51,28 @@ class Store:
         self.lock = threading.Lock()
         self.prefixes = {}
         self.projects = {}
-        self.record_vecs = {}
         self.prefix_vecs = {}
-        self._conn = None
+        self._local = threading.local()
         self.embed_query("warm")
         tokens("warm")
 
     def conn(self):
-        # -- reconnect after a database restart; the service outlives the container
-        if self._conn is None or self._conn.closed or self._conn.broken:
-            self._conn = db.connect()
-            self._conn.autocommit = True
-            register_vector(self._conn)
-        return self._conn
+        # -- per thread, so unlocked reads run concurrently; reconnect after a database restart
+        c = getattr(self._local, "conn", None)
+        if c is None or c.closed or c.broken:
+            c = self._local.conn = db.connect()
+            c.autocommit = True
+            register_vector(c)
+        return c
 
     def q(self, sql, params=()):
         return self.conn().execute(sql, params).fetchall()
 
     def embed_query(self, text):
         return self.model.encode(QUERY_PREFIX + text, normalize_embeddings=True, convert_to_numpy=True)
+
+    def embed_passages(self, texts):
+        return self.model.encode(texts, normalize_embeddings=True, convert_to_numpy=True)
 
     def prefix_vec(self, session):
         """Mean passage embedding of the prefix's recent session summaries (zeros when none), cached per session."""
@@ -78,20 +81,3 @@ class Store:
             self.prefix_vecs[session] = (self.model.encode(sums, normalize_embeddings=True, convert_to_numpy=True)
                                          .mean(axis=0) if sums else np.zeros(384, dtype=np.float32))
         return self.prefix_vecs[session]
-
-    def record_matrix(self):
-        """(ids, matrix) of gist embeddings for non-archived records, re-embedding only changed rows."""
-        rows = self.q(
-            """SELECT id, updated_at, concat_ws(' ', body->>'description', body->>'summary', body->>'details')
-               FROM records WHERE status <> 'archived' ORDER BY id"""
-        )
-        stale = [(rid, at, text) for rid, at, text in rows if self.record_vecs.get(rid, (None,))[0] != at]
-        if stale:
-            vecs = self.model.encode([t for _, _, t in stale], normalize_embeddings=True, convert_to_numpy=True)
-            for (rid, at, _), v in zip(stale, vecs):
-                self.record_vecs[rid] = (at, v)
-        live = {rid for rid, _, _ in rows}
-        self.record_vecs = {k: v for k, v in self.record_vecs.items() if k in live}
-        ids = [rid for rid, _, _ in rows]
-        mat = np.stack([self.record_vecs[r][1] for r in ids]) if ids else np.zeros((0, 384), dtype=np.float32)
-        return ids, mat

@@ -5,6 +5,7 @@ Used by: the emily-memory systemd user unit (scripts/service.py install|start|st
   python3 -m emily_memory.service        (cwd: the memory plugin directory)
 Port: profile key memory_port. Endpoint: http://127.0.0.1:<port>/mcp
 Requests are validated against memory.schema.json; responses are not (tests do that).
+Writes hold the store lock; the read tools (UNLOCKED) do not, so a recall never waits on another call.
 Each call logs '<tool> <ms> ms' to stdout.
 """
 import json
@@ -26,6 +27,7 @@ HANDLERS = {
     "memory_suppress": write.suppress,
     "memory_close": sessions.close,
 }
+UNLOCKED = {"memory_recall", "memory_peek"}
 REQUESTS = {t: schemas.validator(f"{t}_request") for t in schemas.TOOLS}
 LISTING = types.ListToolsResult(tools=[
     types.Tool(name=t, description=schemas.TOOLS_SCHEMA["$defs"][f"{t}_request"]["title"].replace(" request", "")
@@ -50,6 +52,8 @@ def build(store):
         t0 = time.perf_counter()
 
         def run():
+            if name in UNLOCKED:
+                return HANDLERS[name](store, args)
             with store.lock:
                 return HANDLERS[name](store, args)
 

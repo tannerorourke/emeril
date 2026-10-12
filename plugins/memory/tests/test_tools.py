@@ -78,10 +78,11 @@ def record(rid, text, project=None):
     }
 
 
-def test_write_roundtrip():
+def test_write_roundtrip(refresh):
     rid = f"m_{SESSION}"
     out = check("memory_write", {"schema_version": 1, "record": record(rid, "Quokkas hum while stacking lanterns")})
     assert out["written"] and out["id"] == rid
+    refresh()
     got = check("memory_recall", {"schema_version": 1, "cue": "quokkas stacking lanterns", "budget_class": "M",
                                   "session": f"{SESSION}-rt"})
     assert rid in [r["id"] for r in got["records"]]

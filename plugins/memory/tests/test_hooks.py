@@ -12,11 +12,13 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from emily_memory import summary
 from emily_memory.store import PLUGIN, db, profile
 
 HOOKS = PLUGIN / "scripts" / "hooks"
 SESSION = f"test-{uuid.uuid4().hex[:8]}"
 PORT = profile.get("memory_port")
+LATENCY_BUDGET_S = 0.3
 
 
 def route(event, body):
@@ -42,7 +44,7 @@ def test_session_start_registers_and_prints_prefix():
     assert row("SELECT host, project, closed FROM sessions WHERE id = %s", SESSION) == ("claude-code", "proj-h", None)
 
 
-def test_prompt_recalls_stop_marks_candidate_and_rearms():
+def test_prompt_recalls_stop_marks_candidate_and_rearms(refresh):
     rec = {"schema_version": 1, "record": {
         "id": f"m_{SESSION}", "schema_version": 1, "store": "semantic", "project": None, "method": "hand-written",
         "lifecycle": "durable_fact", "resolution": None, "relevance_profile": {"shape": "constant"},
@@ -58,6 +60,9 @@ def test_prompt_recalls_stop_marks_candidate_and_rearms():
         "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "memory_write", "arguments": rec}}).encode(),
         {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
     assert json.load(urllib.request.urlopen(req))["result"]["structuredContent"]["written"]
+    # -- no prior until a refresh: the record stays out of recall
+    assert f"[m_{SESSION}]" not in route("prompt", {"session": SESSION, "prompt": "pelicans thimbles tuesdays"})["text"]
+    refresh()
     out = route("prompt", {"session": SESSION, "prompt": "pelicans thimbles tuesdays"})
     assert f"[m_{SESSION}]" in out["text"]
     (n,) = row("SELECT count(*) FROM injections WHERE session = %s", SESSION)
@@ -68,6 +73,18 @@ def test_prompt_recalls_stop_marks_candidate_and_rearms():
     assert cand >= 1
     (due,) = row("SELECT summary_due IS NOT NULL FROM sessions WHERE id = %s", SESSION)
     assert due
+
+
+def test_long_prompt_recalls_within_budget():
+    """A 50k-character prompt costs what a short one does: the cue is cut, every leg is an index lookup."""
+    text = "".join(f.read_text() for f in sorted((PLUGIN / "emily_memory").glob("*.py")))
+    prompt = (text * (1 + 50_000 // len(text)))[:50_000]
+    times = []
+    for _ in range(5):
+        t0 = time.perf_counter()
+        route("prompt", {"session": SESSION, "prompt": prompt})
+        times.append(time.perf_counter() - t0)
+    assert sorted(times)[2] < LATENCY_BUDGET_S, times
 
 
 def test_empty_prompt_recalls_nothing():
@@ -87,13 +104,13 @@ def test_read_logs_access_total():
     assert row("SELECT access_total, body->'access'->>'total' FROM records WHERE id = %s", rec_id) == (1, "1")
 
 
-def test_close_route_queues_summary_and_missing_transcript_clears_it():
-    route("close", {"session": SESSION, "transcript_path": f"/nonexistent/{SESSION}.jsonl"})
-    assert row("SELECT closed IS NOT NULL FROM sessions WHERE id = %s", SESSION) == (True,)
-    for _ in range(20):
-        if row("SELECT summary_due IS NULL FROM sessions WHERE id = %s", SESSION) == (True,):
-            break
-        time.sleep(0.5)
+def test_close_route_queues_summary_and_missing_transcript_clears_it(store):
+    """The service's runner drains one shared queue, so the settle runs here rather than waiting behind it."""
+    path = f"/nonexistent/{SESSION}.jsonl"
+    route("close", {"session": SESSION, "transcript_path": path})
+    closed, due = row("SELECT closed IS NOT NULL, summary_due FROM sessions WHERE id = %s", SESSION)
+    assert closed and due is not None
+    summary.summarize(store, SESSION, path, due, None)
     assert row("SELECT summary, summary_due FROM sessions WHERE id = %s", SESSION) == (None, None)
 
 

@@ -12,8 +12,8 @@ Token target 1500, cap 2500; over the cap the oldest summaries drop first, never
 import json
 from datetime import timedelta
 
-from emily_memory.recall import shape
-from emily_memory.store import days, iso, now, parse_ts, tokens
+from emily_memory.priors import shape
+from emily_memory.store import days, iso, now, ntok, parse_ts, tokens
 
 CAP = 2500
 
@@ -80,10 +80,14 @@ def assemble(store, session):
         "last_consolidation": None,
         "token_count": 0,
     }
-    # -- recent_sessions is newest first, so pop() drops the oldest
-    while (n := tokens(json.dumps(prefix))) > CAP and prefix["recent_sessions"]:
+    # -- each summary is counted once and subtracted as it drops; recent_sessions is newest first, so pop()
+    #    drops the oldest. The final count is exact.
+    n = tokens(json.dumps(prefix))
+    costs = ntok([json.dumps(r) for r in recent]) if recent else []
+    while n > CAP and prefix["recent_sessions"]:
         prefix["recent_sessions"].pop()
-    prefix["token_count"] = n
+        n -= costs.pop()
+    prefix["token_count"] = tokens(json.dumps(prefix))
     return prefix
 
 
