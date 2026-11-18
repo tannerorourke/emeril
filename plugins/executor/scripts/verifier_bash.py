@@ -19,8 +19,9 @@ import emily_profile
 
 READ_ONLY = {"executor:verifier", "executor:surveyor", "executor:critic"}
 SCRIPTS = Path(__file__).resolve().parent
-# -- operators, substitutions, bash braces, zsh parens, and globs, which can expand to a flag
-UNQUOTED = set(";&|`$<>(){}*?[]\\")
+# -- operators, substitutions, bash braces, zsh parens, comments, tildes, and globs (zsh
+# -- extendedglob adds '^', '#', '~'), any of which can turn one word into another or a flag
+UNQUOTED = set(";&|`$<>(){}*?[]\\^#~")
 IN_DOUBLE = set("$`\\")
 GIT_FLOOR = {"status", "diff", "log", "show", "ls-files", "grep"}
 # -- each writes a file or runs a configured program
@@ -54,7 +55,10 @@ def shell_acts(cmd: str) -> bool:
 
 
 def starts_with(args: list[str], prefixes: list[str]) -> bool:
-    return any(args[:len(p)] == p for p in map(shlex.split, prefixes))
+    # -- the prefixes come from the user's profile; a bare string or an empty entry would allow all
+    if not isinstance(prefixes, list):
+        raise ValueError("command prefixes must be a list")
+    return any(p and args[:len(p)] == p for p in map(shlex.split, prefixes))
 
 
 def git_floor(args: list[str]) -> bool:
@@ -75,8 +79,10 @@ def search_floor(args: list[str]) -> bool:
 
 
 def plugin_script(args: list[str]) -> bool:
-    return (len(args) > 1 and re.fullmatch(r"python3?", args[0]) is not None
-            and Path(args[1]).resolve().is_relative_to(SCRIPTS))
+    if len(args) < 2 or re.fullmatch(r"python3?", args[0]) is None or args[1].startswith("-"):
+        return False
+    path = Path(args[1]).resolve()
+    return path.suffix == ".py" and path.is_file() and path.is_relative_to(SCRIPTS)
 
 
 def allowed(role: str, cmd: str, profile: dict) -> bool:
@@ -93,18 +99,18 @@ def allowed(role: str, cmd: str, profile: dict) -> bool:
 
 
 def main() -> None:
-    event = json.load(sys.stdin)
-    agent = event.get("agent_type")
-    if agent not in READ_ONLY:
-        return
-    role = agent.split(":")[1]
+    agent = role = "unknown"
     # -- fail closed: a hook that crashes lets the command run
     try:
-        ok = allowed(role, event.get("tool_input", {}).get("command", ""), emily_profile.load())
+        event = json.load(sys.stdin)
+        agent = event.get("agent_type")
+        if agent not in READ_ONLY:
+            return
+        role = agent.split(":")[1]
+        if allowed(role, event.get("tool_input", {}).get("command", ""), emily_profile.load()):
+            return
     except (Exception, SystemExit):
-        ok = False
-    if ok:
-        return
+        pass
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
