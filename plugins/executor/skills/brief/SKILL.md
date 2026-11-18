@@ -7,9 +7,11 @@ description: Render a plan checkpoint into a delegate brief and dispatch it to a
 
 A delegate gets the contract and nothing else. The brief is its whole prompt.
 
+Which role and lens runs at each step, the three gates, and where a critic's findings go are in `lifecycle.md` beside this file. The survey brief for a project re-entering midway is `reentry.md`.
+
 ## Steps
 
-1. Pick the agent: `executor:surveyor` for a read-only survey, `executor:implementer` for changes, `executor:verifier` to judge acceptance clauses.
+1. Pick the agent: `executor:surveyor` for a read-only survey, `executor:implementer` for changes, `executor:verifier` to judge acceptance clauses, `executor:critic` to review through one lens.
 2. Render the brief:
 
 ```
