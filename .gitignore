@@ -9,3 +9,6 @@ profile.json
 pg.env
 *.env
 !*.example.env
+
+# Tests and validation stay on this machine.
+tests/
