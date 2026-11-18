@@ -1,6 +1,6 @@
 # Experience core
 
-When you are done, the project's container holds `artifacts/design/core/core.md`, answering the six questions below, and `artifacts/design/core/review.md` holding the user's approval line. Every project passes the core at the ideation gate, before its plan is approved, whatever media it uses.
+When you are done, the project's design folder holds `core/core.md`, answering the six questions below, and `core/review.md` holding the user's approval line. The design folder is `artifacts/design/` at the project's root unless the project names another. Every project passes the core at the ideation gate, before its plan is approved, whatever media it uses.
 
 Run the core in two cases:
 
@@ -23,7 +23,7 @@ Answer each under its own heading in `core.md`, in this order.
 1. Draft the six answers from the idea or the survey. Mark every fact the user has not given as `assumed`.
 2. Invoke `design:user-research` to plan research, or `design:research-synthesis` to synthesize it, only when evidence from real users exists or can be gathered. Skip both otherwise.
 3. Show the user the draft. Record their reactions in their words under `## Reactions` in the review, then revise. Repeat until they approve.
-4. At approval, create `artifacts/design/core/`, write `core.md`, and write `review.md` with the approval line last.
+4. At approval, create `core/` in the design folder, write `core.md`, and write `review.md` with the approval line last.
 
 The folder holds approved work only. Keep drafts in the session's scratch until the user approves.
 

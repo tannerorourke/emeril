@@ -1,6 +1,6 @@
 # Lifecycle
 
-Every project moves through one flow, from its idea or its stopped state to an accepted checkpoint. This file names the two entries, the three gates, the role and lens at each step, and where a critic's findings are recorded. The practice packs it names come from the `roster:practices` skill when the roster plugin is installed; without it, run each step from this file.
+The design folder is `artifacts/design/` at the project's root unless the project names another. Every project moves through one flow, from its idea or its stopped state to an accepted checkpoint. This file names the two entries, the three gates, the role and lens at each step, and where a critic's findings are recorded. The practice packs it names come from the `roster:practices` skill when the roster plugin is installed; without it, run each step from this file.
 
 ## Two entries
 
@@ -13,8 +13,8 @@ Both entries meet at the ideation gate.
 
 | Gate | Before | Passes when |
 | --- | --- | --- |
-| Ideation | The plan is approved | `artifacts/design/core/review.md` holds the user's approval line, and each named medium's ideation unit (the `gui` structure unit) holds one too |
-| Build | A build checkpoint runs | Every design unit the checkpoint builds from has its approved folder, `artifacts/design/<unit>/` with an approval line in its `review.md`, and the checkpoint names that folder under Inputs |
+| Ideation | The plan is approved | `core/review.md` in the project's design folder holds the user's approval line, and each named medium's ideation unit (the `gui` structure unit) holds one too |
+| Build | A build checkpoint runs | Every design unit the checkpoint builds from has its approved folder, `<unit>/` in the design folder with an approval line in its `review.md`, and the checkpoint names that folder under Inputs |
 | Acceptance | A checkpoint is marked complete | The gate's deterministic checks pass, the verifier passes the rest, the critic lenses have run and been triaged, and the user accepts |
 
 ## Steps, roles, and lenses
