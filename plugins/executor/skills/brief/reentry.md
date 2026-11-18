@@ -6,7 +6,8 @@ Dispatch this brief to `executor:surveyor` when a project stopped midway re-ente
 Survey the project in [REPOSITORY PATH] and report what it does today for its users. Read
 [ENTRY POINTS: the README, the main modules, the routes or commands, the UI files]
 [ARCHITECTURE DOC, if the user names one; else delete this line].
-Read nothing else. Never change a file.
+List a directory entry point with `ls` or `git ls-files`, then read the files it
+holds. Read nothing else. Never change a file.
 
 Map what you find onto these six headings:
 1. Who uses it: the users the code serves and how often it expects them.
