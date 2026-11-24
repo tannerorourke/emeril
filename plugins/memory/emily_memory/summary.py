@@ -57,7 +57,9 @@ def read_transcript(path):
 
 
 def generate(text):
-    env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"} | {"EMILY_HEADLESS": "1"}
+    # -- TOOLKIT_HEADLESS silences the executor plugin's session hook, when that plugin is installed
+    env = ({k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+           | {"EMILY_HEADLESS": "1", "TOOLKIT_HEADLESS": "1"})
     try:
         done = subprocess.run(
             [shutil.which("claude"), "-p", "--model", MODEL, "--setting-sources", "project,local",
@@ -71,7 +73,7 @@ def generate(text):
 
 
 def _settle(store, session, due, summary=None, turns=None, retry=False):
-    """Write the outcome; summary_due clears only if no Stop re-armed it meanwhile."""
+    # -- summary_due clears only if no Stop re-armed it meanwhile
     with store.lock:
         conn = store.conn()
         if summary:

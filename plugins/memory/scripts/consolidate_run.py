@@ -42,7 +42,9 @@ def command(prompt, mcp_config, strict=True):
 
 def run_profile(prompt, strict=True):
     """Run the profile in a fresh temp cwd; returns (stdout, stream log path)."""
-    env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"} | {"EMILY_HEADLESS": "1"}
+    # -- TOOLKIT_HEADLESS silences the executor plugin's session hook, when that plugin is installed
+    env = ({k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+           | {"EMILY_HEADLESS": "1", "TOOLKIT_HEADLESS": "1"})
     logs = Path(profile.get("memory_dir")) / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     log = logs / f"consolidate-{datetime.now():%Y%m%dT%H%M%S}.jsonl"
