@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "traces_dir": "~/.claude/toolkit/traces",
+  "thoughts_ledger": "~/notes/Reminders.md",
+  "corpus_root": "~/notes",
+  "sensitive_paths": [],
+  "transcripts_dir": "~/.claude/projects",
+  "auto_memory_dirs": [],
+  "memory_dir": "~/.claude/emily/memory",
+  "summary_window_days": 1,
+  "summary_delay_minutes": 30,
+  "memory_port": 8765,
+  "models_port": 8766,
+  "models_sidecar": false,
+  "models_flags": {
+    "gate": false,
+    "score": false,
+    "type": false
+  }
+}

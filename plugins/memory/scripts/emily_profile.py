@@ -1,4 +1,4 @@
-"""Resolve the executor profile: real copy overlaid on the shipped example.
+"""Resolve the Emily profile: real copy overlaid on the shipped example.
 
 Used by: sibling scripts (import emily_profile as profile; profile.get('traces_dir')) and the CLI
   python3 emily_profile.py [key]
