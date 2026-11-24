@@ -15,7 +15,7 @@ from pathlib import Path
 
 import psycopg
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "executor" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import emily_profile as profile  # noqa: E402
 
 PLUGIN = Path(__file__).resolve().parent.parent

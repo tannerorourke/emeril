@@ -11,7 +11,7 @@ from pathlib import Path
 
 PLUGINS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PLUGINS / "memory"))
-sys.path.insert(0, str(PLUGINS / "executor" / "scripts"))
+sys.path.insert(0, str(PLUGINS / "memory" / "scripts"))
 import emily_profile as profile  # noqa: E402
 import uvicorn  # noqa: E402
 from emily_memory import heuristics  # noqa: E402

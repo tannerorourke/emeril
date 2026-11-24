@@ -41,7 +41,6 @@ from sentence_transformers import SentenceTransformer
 from transformers import AutoTokenizer
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "executor" / "scripts"))
 import db  # noqa: E402
 import emily_profile as profile  # noqa: E402
 
