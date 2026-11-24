@@ -51,6 +51,10 @@ The gate (`scripts/gate.py`) decides two clause shapes without judgment; the ver
 3. Write Deliverable so every path an Acceptance clause names is created by it.
 4. Fill Inputs and Non-goals.
 
+## A screen in a plan
+
+A plan states each screen's jobs and the data it shows, and leaves its layout to the design. Name no layout, panel, or tab before a design for it is approved. A build checkpoint for a screen names the approved design's folder under Inputs, as an existence clause such as `` `artifacts/design/outlook/` exists ``; rendering its brief fails while the folder is missing.
+
 ## Upgrading an old checkpoint
 
 Map existing prose onto the four fields without dropping content. Keep each statement of intent where it fits; turn vague criteria into observable clauses, and ask the user when the observable is not recoverable from the text.

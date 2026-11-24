@@ -19,12 +19,18 @@ When you are done, you hold the pack files for the practice in front of you, rea
 | --- | --- | --- |
 | Experience core | A new project before its plan is approved; a project re-entering midway | `packs/experience/core.md` |
 | Media | Naming the media in the core's sixth heading; planning a medium's units | `packs/experience/media.md` |
+| Design procedure | Running any design unit, from the brief to the user's approval, and the two gates | `packs/design/procedure.md` |
+| `gui` design rules | The designer's method for a structure, design system, or page unit | `packs/design/rules.md` |
+| `conversation` | A unit for the questions a tool asks in turns | `packs/design/conversation.md` |
+| `output` | A unit for a report, verdict, file, or message read by a person, a script, or an agent | `packs/design/output.md` |
+| `voice` | A unit for spoken commands and replies | `packs/design/voice.md` |
+| `api` | A unit for a library, CLI, or service interface | `packs/design/api.md` |
 | Critic lens `brief` | A checkpoint contract, before an implementer runs | `packs/lenses/brief.md` |
 | Critic lens `code` | A change, after the gate's deterministic checks | `packs/lenses/code.md` |
 | Critic lens `design` | A design unit's mockup or draft, before the user sees it | `packs/lenses/design.md` |
 | Critic lens `accessibility` | A page mockup before the user sees it; the built page | `packs/lenses/accessibility.md` |
 
-For a medium in `media.md` whose pack file is not installed, run its module from its row in `media.md`.
+Dispatch `executor:designer` for a design unit with the procedure's brief, when the executor plugin is installed; otherwise run the designer's step inline from the same rule file. For a medium in `media.md` whose pack file is not installed, run its module from its row in `media.md`.
 
 A lens file is the critic's rubric. Dispatch `executor:critic` once per lens, in parallel, with the lens file and the artifact, never the author's reasoning. Without the agent, run the lens inline in a context that has not seen the work being judged, and triage its findings against the intent before the user sees them.
 

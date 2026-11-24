@@ -7,7 +7,8 @@ Prints the brief on stdout: a header line naming plan, checkpoint, and working d
 (line numbers 1-based inclusive), and the return-block instruction with the schema
 inline. --verifier renders the contract plus the gate results and asks the verifier
 to judge only the not_run clauses. Token estimate on stderr (chars / 4). Exits 1 if
-the estimate exceeds 2000, 2 if the checkpoint does not exist.
+the estimate exceeds 2000 or an Inputs path named by an `exists` clause is missing
+under the working dir (stderr names each), 2 if the checkpoint does not exist.
 """
 import argparse
 import json
@@ -16,11 +17,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from contract_check import FIELDS, parse  # noqa: E402
+from contract_check import FIELDS, parse, split_clauses  # noqa: E402
 
 LIMIT = 2000
 SCHEMA = Path(__file__).resolve().parent.parent / "return.schema.json"
 HEADER = re.compile(r"<!-- executor-brief (\{.*?\}) -->")
+EXISTS = re.compile(r"^`([^`$][^`]*)` exists$")
 
 
 def header(plan: Path, n: int, cwd: Path) -> str:
@@ -82,6 +84,12 @@ def render_verifier(cp: dict, head: str, gate: dict) -> str:
     return "\n\n".join(parts) + "\n"
 
 
+def missing_inputs(cp: dict, cwd: Path) -> list[str]:
+    clauses = split_clauses(cp["fields"].get("Inputs", ""))
+    paths = [m.group(1) for c in clauses if (m := EXISTS.match(c))]
+    return [p for p in paths if not (cwd / p).exists()]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("plan", nargs="?")
@@ -99,6 +107,11 @@ def main() -> int:
     if not cps:
         print(f"no checkpoint {n}", file=sys.stderr)
         return 2
+    if not gate:
+        missing = missing_inputs(cps[0], cwd)
+        if missing:
+            print("missing input path: " + ", ".join(missing), file=sys.stderr)
+            return 1
     head = header(plan, n, cwd)
     brief = render_verifier(cps[0], head, gate) if gate else render(cps[0], head, args.excerpt)
     tokens = len(brief) // 4
