@@ -8,11 +8,13 @@ Used by: service.py; the scripts in scripts/hooks/ are the callers
   stop           {session, last_assistant_message, transcript_path?}  candidates, re-arm -> {candidates}
   close          {session, transcript_path?, project?, host?}  memory_close -> the tool response
 Each route calls the functions the tools use. Writes hold the store lock; recall, the read path, does not.
+A failed store connection answers 503.
 Each call logs 'hook <event> <ms> ms (waited <ms> ms)', the wait being time queued for the lock.
 """
 import time
 
 import anyio
+import psycopg
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
@@ -103,7 +105,11 @@ def routes(store):
                 with store.lock:
                     return time.perf_counter(), ROUTES[event](store, body)
 
-            started, out = await anyio.to_thread.run_sync(run)
+            try:
+                started, out = await anyio.to_thread.run_sync(run)
+            except psycopg.OperationalError as e:
+                print(f"hook {event} store connection failed: {e}", flush=True)
+                return JSONResponse({"error": "the store did not answer"}, status_code=503)
             print(f"hook {event} {(time.perf_counter() - t0) * 1000:.1f} ms (waited {(started - t0) * 1000:.1f} ms)",
                   flush=True)
             return JSONResponse(out)

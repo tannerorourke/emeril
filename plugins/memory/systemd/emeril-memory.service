@@ -3,6 +3,8 @@
 [Unit]
 Description=Emeril memory MCP service
 After=default.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
 
 [Service]
 Type=simple

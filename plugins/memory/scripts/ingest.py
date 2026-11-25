@@ -457,7 +457,7 @@ def main():
         if stats["changed"] and not a.dry_run:
             sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
             from emeril_memory import priors
-            stats |= {f"priors_{k}": v for k, v in priors.refresh(conn, embed).items()}
+            stats.update({f"priors_{k}": v for k, v in priors.refresh(conn, embed).items()})
     stats["elapsed_s"] = round(time.time() - t0, 1)
     print("summary " + " ".join(f"{k}={v}" for k, v in stats.items()) + (" (dry run)" if a.dry_run else ""))
 
