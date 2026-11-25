@@ -9,7 +9,7 @@
   "memory_dir": "~/.claude/emeril/memory",
   "summary_window_days": 1,
   "summary_delay_minutes": 30,
-  "memory_port": 8765,
+  "engine_url": "http://127.0.0.1:8765",
   "models_port": 8766,
   "models_sidecar": false,
   "models_flags": {

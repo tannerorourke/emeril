@@ -49,9 +49,9 @@ def run_profile(prompt, strict=True):
     logs.mkdir(parents=True, exist_ok=True)
     log = logs / f"consolidate-{datetime.now():%Y%m%dT%H%M%S}.jsonl"
     with tempfile.TemporaryDirectory() as cwd:
-        # -- the config is generated per run so the port is never hardcoded
+        # -- the config is generated per run so the address is never hardcoded
         mcp = Path(cwd) / "mcp.json"
-        url = f"http://127.0.0.1:{profile.get('memory_port')}/mcp"
+        url = f"{profile.get('engine_url').rstrip('/')}/mcp"
         mcp.write_text(json.dumps({"mcpServers": {SERVER: {"type": "http", "url": url}}}))
         done = subprocess.run(command(prompt, mcp, strict), env=env, cwd=cwd, capture_output=True, text=True)
     log.write_text(done.stdout)

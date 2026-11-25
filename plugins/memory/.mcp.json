@@ -2,7 +2,7 @@
   "mcpServers": {
     "emeril-memory": {
       "type": "http",
-      "url": "http://127.0.0.1:8765/mcp"
+      "url": "${EMERIL_ENGINE_URL:-http://127.0.0.1:8765}/mcp"
     }
   }
 }

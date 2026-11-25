@@ -3,13 +3,14 @@ Also serves the hook routes (POST /hook/<event>, see hooks.py) and runs the summ
 
 Used by: the emeril-memory systemd user unit (scripts/service.py install|start|stop|status), or by hand
   python3 -m emeril_memory.service        (cwd: the memory plugin directory)
-Port: profile key memory_port. Endpoint: http://127.0.0.1:<port>/mcp
+Address: profile key engine_url; the service binds 127.0.0.1 on its port. Endpoint: <engine_url>/mcp
 Requests are validated against memory.schema.json; responses are not (tests do that).
 Writes hold the store lock; the read tools (UNLOCKED) do not, so a recall never waits on another call.
 Each call logs '<tool> <ms> ms' to stdout.
 """
 import json
 import time
+from urllib.parse import urlparse
 
 import anyio
 import mcp_types as types
@@ -69,7 +70,7 @@ def main():
     store = Store()
     # -- warm the gist vectors and index pages so the first real recall is not the cold one
     recall.rank(store, "warm up")
-    port = store.prof["memory_port"]
+    port = urlparse(store.prof["engine_url"]).port
     summary.start(store)
     app = build(store).streamable_http_app(stateless_http=True, json_response=True, host="127.0.0.1",
                                            custom_starlette_routes=hooks.routes(store))

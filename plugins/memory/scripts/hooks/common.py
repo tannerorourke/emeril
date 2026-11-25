@@ -2,7 +2,7 @@
 
 Used by: session_start.py, user_prompt.py, post_read.py, stop.py, session_end.py (stdlib only)
 A hook never fails a session: an unreachable service ends the hook silently, except session_start,
-which prints one down line. Each successful call stamps its time in <memory_dir>/last_call.
+which prints one down line (an unreadable profile counts as down). Each successful call stamps its time in <memory_dir>/last_call.
 """
 import json
 import os
@@ -12,7 +12,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-DEFAULT_PORT = 8765
+EXAMPLE = Path(__file__).resolve().parents[2] / "profile.example.json"
 DEFAULT_MEMORY_DIR = "~/.claude/emeril/memory"
 PROFILE = "~/.claude/emeril/profile.json"
 STAMP = "last_call"
@@ -27,12 +27,20 @@ def start():
 
 
 def profile():
+    # -- the real copy overlaid on the shipped example, as emeril_profile does
     path = Path(os.path.expanduser(os.environ.get("EMERIL_PROFILE") or PROFILE))
-    return json.loads(path.read_text()) if path.is_file() else {}
+    real = json.loads(path.read_text()) if path.is_file() else {}
+    merged = json.loads(EXAMPLE.read_text())
+    if not isinstance(merged, dict) or not isinstance(real, dict) or not isinstance(merged.get("engine_url"), str):
+        raise ValueError("profile is not an object with an engine_url")
+    return merged | real
 
 
-def port():
-    return profile().get("memory_port", DEFAULT_PORT)
+def engine_url():
+    url = profile()["engine_url"]
+    if not isinstance(url, str):
+        raise ValueError("engine_url is not a string")
+    return url.rstrip("/")
 
 
 def stamp_path():
@@ -56,9 +64,12 @@ def record_call():
 
 
 def call(route, body, timeout):
-    # -- failure: None, "service" (no answer), "store" (answered 503)
-    req = urllib.request.Request(
-        f"http://127.0.0.1:{port()}/hook/{route}", json.dumps(body).encode(), {"Content-Type": "application/json"})
+    # -- failure: None, "profile" (unreadable), "service" (no answer), "store" (answered 503)
+    try:
+        url = f"{engine_url()}/hook/{route}"
+    except (OSError, ValueError):
+        return None, "profile"
+    req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             out = json.load(resp)
@@ -75,6 +86,8 @@ def post(route, body, timeout):
 
 
 def down_line(failure):
+    if failure == "profile":
+        return "Emeril memory is down: the profile could not be read."
     return f"Emeril memory is down: {DOWN[failure]}. Last successful call: {last_call() or 'never'}."
 
 
