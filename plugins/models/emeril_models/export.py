@@ -4,9 +4,9 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from emily_models import constants as C
-from emily_models import features, synth
-from emily_models.io import read_jsonl, write_jsonl
+from emeril_models import constants as C
+from emeril_models import features, synth
+from emeril_models.io import read_jsonl, write_jsonl
 
 
 def excluded(split_dir):

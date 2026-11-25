@@ -16,12 +16,12 @@ from pathlib import Path
 import psycopg
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import emily_profile as profile  # noqa: E402
+import emeril_profile as profile  # noqa: E402
 
 PLUGIN = Path(__file__).resolve().parent.parent
 COMPOSE = PLUGIN / "compose.yaml"
 MIGRATIONS = PLUGIN / "migrations"
-DSN = "postgresql://emily@127.0.0.1:5433/emily"
+DSN = "postgresql://emeril@127.0.0.1:5433/emeril"
 
 
 def env_file() -> Path:
@@ -30,7 +30,7 @@ def env_file() -> Path:
 
 def password() -> str:
     key, _, value = env_file().read_text().strip().partition("=")
-    assert key == "EMILY_PG_PASSWORD"
+    assert key == "EMERIL_PG_PASSWORD"
     return value
 
 
@@ -50,7 +50,7 @@ def up():
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch(mode=0o600)
-        path.write_text(f"EMILY_PG_PASSWORD={secrets.token_urlsafe(24)}\n")
+        path.write_text(f"EMERIL_PG_PASSWORD={secrets.token_urlsafe(24)}\n")
     compose("up", "-d", "--wait")
 
 

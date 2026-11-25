@@ -10,10 +10,10 @@ from pathlib import Path
 
 import numpy as np
 
-from emily_models import constants as C
-from emily_models import metrics
-from emily_models.io import vec
-from emily_models.memory import DIM, embed_passages, embed_queries, hydrate
+from emeril_models import constants as C
+from emeril_models import metrics
+from emeril_models.io import vec
+from emeril_models.memory import DIM, embed_passages, embed_queries, hydrate
 
 INJECTIONS = """
 SELECT i.id, i.record_id, i.session, i.cue_hash, i.label, i.injected_at, i.cue_embedding, s.project, s.transcript_path, s.started,

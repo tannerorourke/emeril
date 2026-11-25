@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:emily:memory:tools",
+  "$id": "urn:emeril:memory:tools",
   "title": "Memory tool surface",
   "description": "Request and response for each of the six memory tools. A host implements this file as written; the schema_version const is the compatibility gate.",
   "$defs": {
@@ -110,10 +110,10 @@
               {"id": "m_01JA0000000000000000000003", "description": "Finish the two design docs before revising the plans", "lifecycle": "open_intention", "stale": false}
             ],
             "recent_sessions": [
-              {"session": "s_8c1", "project": "emily", "closed_at": "2026-10-09T21:40:00Z", "summary": "Worked through the record schema gaps."}
+              {"session": "s_8c1", "project": "emeril", "closed_at": "2026-10-09T21:40:00Z", "summary": "Worked through the record schema gaps."}
             ],
             "active_tasks": ["stage 2 planning"],
-            "entities": ["emily", "memory-plan"],
+            "entities": ["emeril", "memory-plan"],
             "open_sessions": [{"session": "s_a10", "project": "alpha"}],
             "last_consolidation": "2026-10-10T03:00:00Z",
             "token_count": 412
@@ -209,8 +209,8 @@
       "required": ["schema_version", "path", "depth"],
       "additionalProperties": false,
       "examples": [
-        {"schema_version": 1, "path": "notes/emily/memory-layers.md", "depth": "gist"},
-        {"schema_version": 1, "path": "notes/emily/memory-layers.md", "depth": "chunk"}
+        {"schema_version": 1, "path": "notes/emeril/memory-layers.md", "depth": "gist"},
+        {"schema_version": 1, "path": "notes/emeril/memory-layers.md", "depth": "chunk"}
       ]
     },
     "memory_peek_response": {
@@ -228,7 +228,7 @@
       "required": ["schema_version", "path", "found", "depth", "text", "token_count"],
       "additionalProperties": false,
       "examples": [
-        {"schema_version": 1, "path": "notes/emily/memory-layers.md", "found": true, "depth": "gist", "text": "Store-side spec: records, lifecycle, activation, consolidation.", "token_count": 14},
+        {"schema_version": 1, "path": "notes/emeril/memory-layers.md", "found": true, "depth": "gist", "text": "Store-side spec: records, lifecycle, activation, consolidation.", "token_count": 14},
         {"schema_version": 1, "path": "notes/unseen.md", "found": false, "depth": null, "text": null, "token_count": 0}
       ]
     },
@@ -237,7 +237,7 @@
       "type": "object",
       "properties": {
         "schema_version": {"const": 1},
-        "record": {"$ref": "urn:emily:memory:record"}
+        "record": {"$ref": "urn:emeril:memory:record"}
       },
       "required": ["schema_version", "record"],
       "additionalProperties": false,

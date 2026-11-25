@@ -9,7 +9,7 @@ import json
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
-from emily_memory.store import PLUGIN
+from emeril_memory.store import PLUGIN
 
 TOOLS_SCHEMA = json.loads((PLUGIN / "memory.schema.json").read_text())
 RECORD_SCHEMA = json.loads((PLUGIN / "record.schema.json").read_text())

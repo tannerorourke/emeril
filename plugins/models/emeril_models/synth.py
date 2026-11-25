@@ -5,8 +5,8 @@
 # obstructive is not synthesized. Rows carry synthetic true and are for training only.
 import random
 
-from emily_models.io import vec
-from emily_models.memory import embed_passages
+from emeril_models.io import vec
+from emeril_models.memory import embed_passages
 
 POOL = """SELECT id, project, body->>'description', injection_count, injection_utilized, maturity,
                  body->'version'->>'predecessor'

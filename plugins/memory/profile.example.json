@@ -6,7 +6,7 @@
   "sensitive_paths": [],
   "transcripts_dir": "~/.claude/projects",
   "auto_memory_dirs": [],
-  "memory_dir": "~/.claude/emily/memory",
+  "memory_dir": "~/.claude/emeril/memory",
   "summary_window_days": 1,
   "summary_delay_minutes": 30,
   "memory_port": 8765,

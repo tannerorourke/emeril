@@ -2,15 +2,15 @@
 
   python3 service.py install   render the unit with this plugin and this python, install, enable
   python3 service.py start|stop|status
-Unit: ~/.config/systemd/user/emily-memory.service. Logs: journalctl --user -u emily-memory
+Unit: ~/.config/systemd/user/emeril-memory.service. Logs: journalctl --user -u emeril-memory
 """
 import subprocess
 import sys
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent
-TEMPLATE = PLUGIN / "systemd" / "emily-memory.service"
-UNIT = "emily-memory"
+TEMPLATE = PLUGIN / "systemd" / "emeril-memory.service"
+UNIT = "emeril-memory"
 TARGET = Path.home() / ".config" / "systemd" / "user" / f"{UNIT}.service"
 
 

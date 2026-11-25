@@ -3,8 +3,8 @@
 #           python3 scripts/service.py install|start|stop|status
 # Every endpoint answers {"heuristic", "model", "served", "flag"}. A model slot is null until a callable is
 # registered in MODELS; "served" is the model only when its flag is on and its output is not null.
-# Flags: profile key models_flags {gate, score, type}, overridden by env EMILY_MODELS_FLAG_<ENDPOINT>=1|0.
-# Heuristics are emily_memory.heuristics, the functions recall runs in process.
+# Flags: profile key models_flags {gate, score, type}, overridden by env EMERIL_MODELS_FLAG_<ENDPOINT>=1|0.
+# Heuristics are emeril_memory.heuristics, the functions recall runs in process.
 import os
 import sys
 from pathlib import Path
@@ -12,9 +12,9 @@ from pathlib import Path
 PLUGINS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PLUGINS / "memory"))
 sys.path.insert(0, str(PLUGINS / "memory" / "scripts"))
-import emily_profile as profile  # noqa: E402
+import emeril_profile as profile  # noqa: E402
 import uvicorn  # noqa: E402
-from emily_memory import heuristics  # noqa: E402
+from emeril_memory import heuristics  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
@@ -22,10 +22,10 @@ PROFILE = profile.load()
 ENDPOINTS = ("gate", "score", "type")
 # -- endpoint name to callable(request) -> output; null until a trained model is loaded
 MODELS = dict.fromkeys(ENDPOINTS)
-FLAGS = {e: os.environ.get(f"EMILY_MODELS_FLAG_{e.upper()}", str(PROFILE["models_flags"][e])).lower() in ("1", "true")
+FLAGS = {e: os.environ.get(f"EMERIL_MODELS_FLAG_{e.upper()}", str(PROFILE["models_flags"][e])).lower() in ("1", "true")
          for e in ENDPOINTS}
 
-app = FastAPI(title="emily-models")
+app = FastAPI(title="emeril-models")
 
 
 class GateRequest(BaseModel):

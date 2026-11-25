@@ -12,9 +12,9 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trainlib as T  # noqa: E402
-from emily_models import constants as C  # noqa: E402
-from emily_models import metrics  # noqa: E402
-from emily_models.io import read_jsonl, write_jsonl  # noqa: E402
+from emeril_models import constants as C  # noqa: E402
+from emeril_models import metrics  # noqa: E402
+from emeril_models.io import read_jsonl, write_jsonl  # noqa: E402
 
 EPOCHS, LR = 40, 1e-3
 TAUS = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9]

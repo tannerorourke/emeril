@@ -19,11 +19,11 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import emily_profile as profile  # noqa: E402
+import emeril_profile as profile  # noqa: E402
 
 PLUGIN = Path(__file__).resolve().parent.parent
 SKILL = PLUGIN / "skills" / "consolidate" / "SKILL.md"
-SERVER = "emily-memory"
+SERVER = "emeril-memory"
 TOOLS = [f"mcp__{SERVER}__memory_{n}" for n in ("open", "recall", "peek", "write", "suppress", "close")]
 ALLOWED = TOOLS + ["Read"]
 CHECK_PROMPT = "Reply with the single word ok."
@@ -44,7 +44,7 @@ def run_profile(prompt, strict=True):
     """Run the profile in a fresh temp cwd; returns (stdout, stream log path)."""
     # -- TOOLKIT_HEADLESS silences the executor plugin's session hook, when that plugin is installed
     env = ({k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
-           | {"EMILY_HEADLESS": "1", "TOOLKIT_HEADLESS": "1"})
+           | {"EMERIL_HEADLESS": "1", "TOOLKIT_HEADLESS": "1"})
     logs = Path(profile.get("memory_dir")) / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     log = logs / f"consolidate-{datetime.now():%Y%m%dT%H%M%S}.jsonl"

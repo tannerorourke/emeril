@@ -42,7 +42,7 @@ from transformers import AutoTokenizer
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import db  # noqa: E402
-import emily_profile as profile  # noqa: E402
+import emeril_profile as profile  # noqa: E402
 
 MODEL_ID = "BAAI/bge-small-en-v1.5"
 TARGET, OVERLAP, PASSAGE = 300, 30, 60
@@ -456,7 +456,7 @@ def main():
             run_group(conn, group, prof, a.dry_run)
         if stats["changed"] and not a.dry_run:
             sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-            from emily_memory import priors
+            from emeril_memory import priors
             stats |= {f"priors_{k}": v for k, v in priors.refresh(conn, embed).items()}
     stats["elapsed_s"] = round(time.time() - t0, 1)
     print("summary " + " ".join(f"{k}={v}" for k, v in stats.items()) + (" (dry run)" if a.dry_run else ""))

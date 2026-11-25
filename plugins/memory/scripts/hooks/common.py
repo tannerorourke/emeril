@@ -11,18 +11,18 @@ import urllib.request
 from pathlib import Path
 
 DEFAULT_PORT = 8765
-PROFILE = "~/.claude/emily/profile.json"
+PROFILE = "~/.claude/emeril/profile.json"
 
 
 def start():
     """Exit at once under the headless marker; otherwise the hook's stdin event."""
-    if os.environ.get("EMILY_HEADLESS"):
+    if os.environ.get("EMERIL_HEADLESS"):
         sys.exit(0)
     return json.load(sys.stdin)
 
 
 def port():
-    profile = Path(os.path.expanduser(os.environ.get("EMILY_PROFILE") or PROFILE))
+    profile = Path(os.path.expanduser(os.environ.get("EMERIL_PROFILE") or PROFILE))
     return json.loads(profile.read_text()).get("memory_port", DEFAULT_PORT) if profile.is_file() else DEFAULT_PORT
 
 

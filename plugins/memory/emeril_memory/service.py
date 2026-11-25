@@ -1,8 +1,8 @@
 """Memory MCP service: the six memory tools over streamable HTTP on 127.0.0.1, embedder loaded once.
 Also serves the hook routes (POST /hook/<event>, see hooks.py) and runs the summary thread (summary.py).
 
-Used by: the emily-memory systemd user unit (scripts/service.py install|start|stop|status), or by hand
-  python3 -m emily_memory.service        (cwd: the memory plugin directory)
+Used by: the emeril-memory systemd user unit (scripts/service.py install|start|stop|status), or by hand
+  python3 -m emeril_memory.service        (cwd: the memory plugin directory)
 Port: profile key memory_port. Endpoint: http://127.0.0.1:<port>/mcp
 Requests are validated against memory.schema.json; responses are not (tests do that).
 Writes hold the store lock; the read tools (UNLOCKED) do not, so a recall never waits on another call.
@@ -16,8 +16,8 @@ import mcp_types as types
 import uvicorn
 from mcp.server.lowlevel.server import Server
 
-from emily_memory import hooks, peek, recall, schemas, sessions, summary, write
-from emily_memory.store import Store
+from emeril_memory import hooks, peek, recall, schemas, sessions, summary, write
+from emeril_memory.store import Store
 
 HANDLERS = {
     "memory_open": lambda s, r: (sessions.open_session(s, r), None),
@@ -62,7 +62,7 @@ def build(store):
         return types.CallToolResult(content=[types.TextContent(text=note or json.dumps(result))],
                                     structuredContent=result)
 
-    return Server("emily-memory", version="0.1.0", on_list_tools=list_tools, on_call_tool=call_tool)
+    return Server("emeril-memory", version="0.1.0", on_list_tools=list_tools, on_call_tool=call_tool)
 
 
 def main():
@@ -73,7 +73,7 @@ def main():
     summary.start(store)
     app = build(store).streamable_http_app(stateless_http=True, json_response=True, host="127.0.0.1",
                                            custom_starlette_routes=hooks.routes(store))
-    print(f"emily-memory listening on 127.0.0.1:{port}", flush=True)
+    print(f"emeril-memory listening on 127.0.0.1:{port}", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 
 

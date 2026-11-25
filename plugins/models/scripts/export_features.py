@@ -6,8 +6,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from emily_models.export import export  # noqa: E402
-from emily_models.memory import open_store  # noqa: E402
+from emeril_models.export import export  # noqa: E402
+from emeril_models.memory import open_store  # noqa: E402
 
 
 def main():

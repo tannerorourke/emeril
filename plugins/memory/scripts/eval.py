@@ -13,8 +13,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from emily_memory.recall import rank  # noqa: E402
-from emily_memory.store import Store  # noqa: E402
+from emeril_memory.recall import rank  # noqa: E402
+from emeril_memory.store import Store  # noqa: E402
 
 K = 5
 

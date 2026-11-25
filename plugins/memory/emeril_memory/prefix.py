@@ -12,8 +12,8 @@ Token target 1500, cap 2500; over the cap the oldest summaries drop first, never
 import json
 from datetime import timedelta
 
-from emily_memory.priors import shape
-from emily_memory.store import days, iso, now, ntok, parse_ts, tokens
+from emeril_memory.priors import shape
+from emeril_memory.store import days, iso, now, ntok, parse_ts, tokens
 
 CAP = 2500
 

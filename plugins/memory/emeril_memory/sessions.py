@@ -12,7 +12,7 @@ Used by: service.py (memory_open, memory_close), hooks.py (hook routes), summary
 import re
 import threading
 
-from emily_memory import peek, prefix
+from emeril_memory import peek, prefix
 
 CLOSE_DELAY_SECONDS = 3
 WAKE = threading.Event()

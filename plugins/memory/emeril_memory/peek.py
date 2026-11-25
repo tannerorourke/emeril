@@ -9,7 +9,7 @@ corpus_root are made relative. Sensitive paths store no chunk text, so chunk dep
 """
 from pathlib import Path
 
-from emily_memory.store import tokens
+from emeril_memory.store import tokens
 
 DEPTHS = ["summary", "gist", "chunk"]
 

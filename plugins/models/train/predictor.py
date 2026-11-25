@@ -12,9 +12,9 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trainlib as T  # noqa: E402
-from emily_models import constants as C  # noqa: E402
-from emily_models import metrics  # noqa: E402
-from emily_models.io import read_jsonl, write_jsonl  # noqa: E402
+from emeril_models import constants as C  # noqa: E402
+from emeril_models import metrics  # noqa: E402
+from emeril_models.io import read_jsonl, write_jsonl  # noqa: E402
 
 DEFAULTS = dict(emb=dict(epochs=40, lr=1e-3), text=dict(epochs=3, lr=3e-5))
 MAXLEN = 128

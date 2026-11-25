@@ -1,7 +1,7 @@
 # Models sidecar on loopback, as a systemd user unit.
 # Template: scripts/service.py install renders @PLUGIN@ and @PYTHON@ (as %h-relative when under home).
 [Unit]
-Description=Emily models sidecar
+Description=Emeril models sidecar
 After=default.target
 
 [Service]

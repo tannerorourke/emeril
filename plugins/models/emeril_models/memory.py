@@ -6,8 +6,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "memory"))
-from emily_memory.recall import hydrate  # noqa: E402
-from emily_memory.store import QUERY_PREFIX, Store  # noqa: E402
+from emeril_memory.recall import hydrate  # noqa: E402
+from emeril_memory.store import QUERY_PREFIX, Store  # noqa: E402
 
 DIM = 384
 

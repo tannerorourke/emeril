@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:emily:memory:record",
+  "$id": "urn:emeril:memory:record",
   "title": "Memory record",
   "description": "One typed memory. Readers accept every schema_version; writers emit the latest.",
   "type": "object",
@@ -232,7 +232,7 @@
       "id": "m_01JA0000000000000000000003",
       "schema_version": 1,
       "store": "semantic",
-      "project": "emily",
+      "project": "emeril",
       "method": "typed-extraction-v1",
       "lifecycle": "open_intention",
       "resolution": "open",
@@ -244,8 +244,8 @@
       "activation": {"value": 1.8, "at": "2026-10-10T18:02:00Z"},
       "access": {"memory": 3, "total": 5, "by_surface": {"description": 3, "details": 1}, "last": "2026-10-10T18:02:00Z"},
       "injections": {"count": 2, "utilized": 1, "harmful": 0},
-      "encoding": {"task": "stage 2 planning", "entities": ["emily", "memory-plan"], "session": "s_9f2", "at": "2026-10-10T18:02:00Z"},
-      "provenance": {"class": "corpus", "source": "notes/emily/memory-layers.md", "hash": "sha256:ab12", "depth": "chunk", "perceived_at": "2026-10-10T18:00:00Z"},
+      "encoding": {"task": "stage 2 planning", "entities": ["emeril", "memory-plan"], "session": "s_9f2", "at": "2026-10-10T18:02:00Z"},
+      "provenance": {"class": "corpus", "source": "notes/emeril/memory-layers.md", "hash": "sha256:ab12", "depth": "chunk", "perceived_at": "2026-10-10T18:00:00Z"},
       "description": "Finish the two design docs before revising the plans",
       "details": "Gaps worked through 2026-10-10; plans revised after."
     },

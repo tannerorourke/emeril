@@ -2,15 +2,15 @@
 
   python3 service.py install   render the unit with this plugin and this python, install, enable
   python3 service.py start|stop|status
-Unit: ~/.config/systemd/user/emily-models.service. Logs: journalctl --user -u emily-models
+Unit: ~/.config/systemd/user/emeril-models.service. Logs: journalctl --user -u emeril-models
 """
 import subprocess
 import sys
 from pathlib import Path
 
 PLUGIN = Path(__file__).resolve().parent.parent
-TEMPLATE = PLUGIN / "systemd" / "emily-models.service"
-UNIT = "emily-models"
+TEMPLATE = PLUGIN / "systemd" / "emeril-models.service"
+UNIT = "emeril-models"
 TARGET = Path.home() / ".config" / "systemd" / "user" / f"{UNIT}.service"
 
 

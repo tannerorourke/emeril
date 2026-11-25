@@ -3,7 +3,7 @@
 Used by: service.py (start)
 Wakes on the earliest summary_due, or at once on a close event. A due session is summarized only when its
 transcript has more turns than the last summary covered. The model call is `claude -p` on the subscription
-login with the headless marker set, so Emily's hooks skip it; no API key is passed on.
+login with the headless marker set, so Emeril's hooks skip it; no API key is passed on.
 """
 import json
 import os
@@ -17,7 +17,7 @@ from pathlib import Path
 
 from psycopg.types.json import Jsonb
 
-from emily_memory.sessions import WAKE
+from emeril_memory.sessions import WAKE
 
 MODEL = "haiku"
 CALL_TIMEOUT_SECONDS = 180
@@ -59,7 +59,7 @@ def read_transcript(path):
 def generate(text):
     # -- TOOLKIT_HEADLESS silences the executor plugin's session hook, when that plugin is installed
     env = ({k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
-           | {"EMILY_HEADLESS": "1", "TOOLKIT_HEADLESS": "1"})
+           | {"EMERIL_HEADLESS": "1", "TOOLKIT_HEADLESS": "1"})
     try:
         done = subprocess.run(
             [shutil.which("claude"), "-p", "--model", MODEL, "--setting-sources", "project,local",

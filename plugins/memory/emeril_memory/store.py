@@ -16,7 +16,7 @@ from sentence_transformers import SentenceTransformer
 PLUGIN = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN / "scripts"))
 import db  # noqa: E402
-import emily_profile as profile  # noqa: E402
+import emeril_profile as profile  # noqa: E402
 from ingest import MODEL_ID, ntok  # noqa: E402
 
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "

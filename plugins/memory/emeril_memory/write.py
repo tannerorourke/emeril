@@ -12,8 +12,8 @@ import time
 
 from psycopg.types.json import Jsonb
 
-from emily_memory import recall, schemas
-from emily_memory.store import parse_ts
+from emeril_memory import recall, schemas
+from emeril_memory.store import parse_ts
 
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 

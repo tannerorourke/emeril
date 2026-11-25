@@ -29,7 +29,7 @@ PRESETS = {
 
 
 class DraftConfig(PretrainedConfig):
-    model_type = "emily_draft"
+    model_type = "emeril_draft"
 
     def __init__(self, vocab_size=QWEN_VOCAB, hidden_size=768, num_hidden_layers=12, num_attention_heads=12,
                  intermediate_size=2048, rope_theta=10000.0, rms_norm_eps=1e-6, initializer_range=0.02,

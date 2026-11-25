@@ -8,9 +8,9 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from emily_models import constants as C
-from emily_models import features
-from emily_models.io import read_jsonl, sha256, write_jsonl
+from emeril_models import constants as C
+from emeril_models import features
+from emeril_models.io import read_jsonl, sha256, write_jsonl
 
 FILES = ["turns.jsonl", "injections.jsonl", "typing.jsonl"]
 

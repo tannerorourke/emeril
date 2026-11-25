@@ -8,9 +8,9 @@
 import json
 from pathlib import Path
 
-from emily_models import constants as C
-from emily_models import metrics
-from emily_models.io import read_jsonl, sha256
+from emeril_models import constants as C
+from emeril_models import metrics
+from emeril_models.io import read_jsonl, sha256
 
 SUBSETS = ["gold", "holdout"]
 

@@ -23,8 +23,8 @@ def main():
     a = ap.parse_args()
     if (Path(a.out) / "manifest.json").exists():
         sys.exit(f"refusing to overwrite frozen split {a.out}")
-    from emily_models.memory import open_store
-    from emily_models.splits import build
+    from emeril_models.memory import open_store
+    from emeril_models.splits import build
     cutoff = datetime.fromisoformat(a.cutoff.replace("Z", "+00:00")) if a.cutoff else datetime.now(timezone.utc)
     print(json.dumps(build(open_store(), a.out, a.injection_gold, a.typing_gold, cutoff), indent=1))
 

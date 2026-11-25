@@ -9,7 +9,7 @@ import time
 import httpx
 from psycopg.types.json import Jsonb
 
-from emily_memory import heuristics
+from emeril_memory import heuristics
 
 TIMEOUT = 2.0
 # -- one pooled client: a fresh httpx client per call builds an ssl context, ~15 ms

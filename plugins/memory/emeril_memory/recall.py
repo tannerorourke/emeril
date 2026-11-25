@@ -24,8 +24,8 @@ import re
 from dataclasses import dataclass
 from datetime import timedelta
 
-from emily_memory import sidecar
-from emily_memory.store import now, tokens
+from emeril_memory import sidecar
+from emeril_memory.store import now, tokens
 
 K_RRF = 60
 LEG_K = 40

@@ -11,8 +11,8 @@ Archived records keep a null prior; a record written since the last refresh has 
 import math
 from datetime import timedelta
 
-from emily_memory import heuristics
-from emily_memory.store import days, now, parse_ts
+from emeril_memory import heuristics
+from emeril_memory.store import days, now, parse_ts
 
 CHUNK_MATURITY = 0.5
 CHUNK_GIST = 0.5 * (0.5 + 0.5 * CHUNK_MATURITY)

@@ -41,7 +41,7 @@ def main(argv) -> int:
     for def_name, definition in memory.get("$defs", {}).items():
         for i, example in enumerate(definition.get("examples", [])):
             validator = Draft202012Validator(
-                {"$ref": f"urn:emily:memory:tools#/$defs/{def_name}"}, registry=registry
+                {"$ref": f"urn:emeril:memory:tools#/$defs/{def_name}"}, registry=registry
             )
             errs = list(validator.iter_errors(example))
             failures += [f"memory.schema.json: {def_name} examples[{i}]: {e.message}" for e in errs]

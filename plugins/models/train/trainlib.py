@@ -14,8 +14,8 @@ import torch.nn.functional as F
 from torch import nn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from emily_models import constants as C  # noqa: E402
-from emily_models.io import read_jsonl  # noqa: E402
+from emeril_models import constants as C  # noqa: E402
+from emeril_models.io import read_jsonl  # noqa: E402
 
 CPU_LIMIT_MS = 20
 DUMMY = " ".join(["word"] * 30)
@@ -31,7 +31,7 @@ def load_turn_rows(features, name, exclude):
     rows = read_jsonl(Path(features) / name)
     if not exclude:
         return rows
-    from emily_models.export import excluded
+    from emeril_models.export import excluded
     turn_ids, _, start = excluded(exclude)
     sessions = {t.rsplit(":", 1)[0] for t in turn_ids}
     return [r for r in rows if r["turn_id"] not in turn_ids and not (r.get("at") and parse_ts(r["at"]) >= start)
@@ -42,7 +42,7 @@ def load_typed_rows(features, exclude):
     rows = read_jsonl(Path(features) / "classifier.jsonl")
     if not exclude:
         return rows
-    from emily_models.export import excluded
+    from emeril_models.export import excluded
     skip = excluded(exclude)[1]
     return [r for r in rows if r["record_id"] not in skip]
 
@@ -179,8 +179,8 @@ class Embedder:
 
 
 def embedder_meta():
-    from emily_models import memory  # noqa: F401  -- puts the memory plugin on sys.path
-    from emily_memory.store import MODEL_ID, QUERY_PREFIX
+    from emeril_models import memory  # noqa: F401  -- puts the memory plugin on sys.path
+    from emeril_memory.store import MODEL_ID, QUERY_PREFIX
     return MODEL_ID, QUERY_PREFIX
 
 
@@ -211,16 +211,16 @@ def time_ms(label, call, per, reps=30, warm=3):
 
 # -- text from the live stores, train machine only; never written out
 def record_texts(ids):
-    from emily_models import features
-    from emily_models.memory import open_store
+    from emeril_models import features
+    from emeril_models.memory import open_store
     rows = open_store().q(features.CLASSIFIER_SQL, (C.SNOOZE_KEY, list(ids), list(ids)))
     return {r[0]: r[6] for r in rows}
 
 
 def pair_texts(rows):
     """(cue text, record description) per predictor row, None where the store no longer holds either."""
-    from emily_models import features
-    from emily_models.memory import embed_queries, hydrate, open_store
+    from emeril_models import features
+    from emeril_models.memory import embed_queries, hydrate, open_store
     store = open_store()
     turns = [t for t in features.load_turns(store) if t["_cue"]]
     cues = {t["turn_id"]: t["_cue"] for t in turns}

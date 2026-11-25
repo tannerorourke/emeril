@@ -1,12 +1,12 @@
 # Purpose: score a heuristic baseline and optionally a model on a frozen split; print metrics and the shipping verdict.
 # Commands: python3 scripts/eval.py --model gate|predictor|classifier --split DIR [--predictions FILE] [--spot-check FILE]
-# The first line of the report is the judge agreement rate from the spot-check file. Formats: see emily_models/harness.py.
+# The first line of the report is the judge agreement rate from the spot-check file. Formats: see emeril_models/harness.py.
 import argparse
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from emily_models.harness import report  # noqa: E402
+from emeril_models.harness import report  # noqa: E402
 
 
 def main():

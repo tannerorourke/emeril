@@ -2,7 +2,7 @@
 # Commands: none (imported by harness.py)
 import math
 
-from emily_models import constants as C
+from emeril_models import constants as C
 
 
 def simulate(items, cls):

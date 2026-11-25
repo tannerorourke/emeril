@@ -16,13 +16,13 @@ import anyio
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from emily_memory import recall, sessions
+from emeril_memory import recall, sessions
 
 HOST = "claude-code"
 
 
 def render_prefix(p):
-    out = ["Emily memory prefix (frozen for this session)"]
+    out = ["Emeril memory prefix (frozen for this session)"]
     if p["core_memories"]:
         out += ["Core:"] + [f"- {m['description']}" for m in p["core_memories"]]
     if p["open_loops"]:
@@ -43,7 +43,7 @@ def render_prefix(p):
 def render_recall(resp):
     if not resp["records"]:
         return ""
-    out = ["Emily recalled memory (matched on this prompt; may be irrelevant, ignore what is)"]
+    out = ["Emeril recalled memory (matched on this prompt; may be irrelevant, ignore what is)"]
     for r in resp["records"]:
         out.append(f"- [{r['id']}] {r['description']}")
         if r["details"]:
