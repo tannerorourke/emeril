@@ -6,7 +6,14 @@ Inputs come from the profile: corpus_root, traces_dir, thoughts_ledger, transcri
 
 Design
   provenance (class, source, hash, last_seen) decides what is new; a changed source has its rows replaced
-  in one transaction, an unchanged one is skipped, a vanished one is only reported.
+  in one transaction, an unchanged one is skipped.
+  A vanished source: for corpus and auto_memory its chunks and provenance row are deleted and its gist record,
+    if any, is set to status archived (counters kept), one transaction per source. For corpus the path's
+    outgoing mentions edges are deleted too; the archived gist record's own edges stay, so a revival finds them. Nothing is removed from a
+    group that saw 0 sources or would lose more than half of its known sources; that run prints one line
+    saying so. traces, ledger, and transcripts only report a vanished source. The summary line's removed=<n>
+    counts the sources removed, or under --dry-run the sources a real run would remove.
+  Revival: a corpus source applied with no provenance row sets its archived gist record back to active.
   corpus: markdown by heading then ~300-token windows, embedded locally. Chunks of a path matching
     sensitive_paths keep no content and a passage of at most 60 tokens; the embedding still comes from
     the full chunk. Normal paths keep the chunk as content and passage (tsv covers it).
@@ -56,7 +63,8 @@ WIKILINK = re.compile(r"\[\[([^\]|#^]+)")
 HEADING = re.compile(r"^(#{1,6})\s")
 FRONT = re.compile(r"\A---\n(.*?)\n---\n?", re.S)
 
-stats = dict(seen=0, changed=0, chunks=0, records=0, edges=0, episodes=0, deleted=0)
+stats = dict(seen=0, changed=0, chunks=0, records=0, edges=0, episodes=0, deleted=0, removed=0)
+REMOVING = ("corpus", "auto_memory")
 _model = None
 _tok = None
 
@@ -430,6 +438,8 @@ def run_group(conn, group, prof, dry):
             continue
         with conn.transaction():
             apply(conn)
+            if group == "corpus" and source not in known:
+                revive(conn, source)
             conn.execute(
                 """INSERT INTO provenance (class, source, hash) VALUES (%s,%s,%s)
                    ON CONFLICT (class, source) DO UPDATE SET hash = excluded.hash, last_seen = now()""",
@@ -437,10 +447,47 @@ def run_group(conn, group, prof, dry):
             )
     in_group = (lambda s: s.startswith(AUTO)) if group == "auto_memory" else (
         (lambda s: not s.startswith(AUTO)) if group == "corpus" else (lambda s: True))
-    gone = sorted(s for s in known if in_group(s) and s not in seen)
+    known_here = [s for s in known if in_group(s)]
+    gone = sorted(s for s in known_here if s not in seen)
     stats["deleted"] += len(gone)
     if gone:
         print(f"{group}: {len(gone)} sources gone (first: {gone[0]})")
+    if not gone or group not in REMOVING:
+        return
+    if not seen:
+        print(f"{group}: nothing removed, the group saw 0 sources")
+        return
+    if len(gone) * 2 > len(known_here):
+        print(f"{group}: nothing removed, {len(gone)} of {len(known_here)} known sources are gone (more than half)")
+        return
+    for source in gone:
+        if not dry:
+            remove_source(conn, group, source)
+        stats["removed"] += 1
+
+
+def revive(conn, source):
+    # -- a corpus file back after removal: its archived gist record goes active again, counters untouched
+    conn.execute(
+        """UPDATE records SET status = 'active', body = jsonb_set(body, '{status}', '"active"'),
+             updated_at = now() WHERE id = %s AND status = 'archived'""",
+        (gist_id(source),),
+    )
+
+
+def remove_source(conn, group, source):
+    # -- one transaction: the source's chunks, its mentions edges and gist record (corpus only), its provenance row
+    with conn.transaction():
+        conn.execute("DELETE FROM chunks WHERE path = %s", (source,))
+        if group == "corpus":
+            conn.execute("DELETE FROM edges WHERE src = %s AND kind = 'mentions'", (source,))
+            conn.execute(
+                """UPDATE records SET status = 'archived', body = jsonb_set(body, '{status}', '"archived"'),
+                     updated_at = now() WHERE id = %s AND status <> 'archived'""",
+                (gist_id(source),),
+            )
+        conn.execute("DELETE FROM provenance WHERE class = %s AND source = %s", (CLASS[group], source))
+    conn.commit()
 
 
 def main():
@@ -454,7 +501,7 @@ def main():
         register_vector(conn)
         for group in [a.only] if a.only else GROUPS:
             run_group(conn, group, prof, a.dry_run)
-        if stats["changed"] and not a.dry_run:
+        if (stats["changed"] or stats["removed"]) and not a.dry_run:
             sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
             from emeril_memory import priors
             stats.update({f"priors_{k}": v for k, v in priors.refresh(conn, embed).items()})
