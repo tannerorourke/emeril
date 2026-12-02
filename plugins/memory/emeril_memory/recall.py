@@ -14,10 +14,16 @@ Pipeline
            historical records closed over a day ago unless the cue is temporal
   fuse     reciprocal rank fusion (k 60) divided by the best fused score
   score    hybrid x stored prior (priors.py)
-  select   activation set first, unscored; then greedy by score to the budget class, floor 0.15, at most 8
+  rerank   with profile key rerank true: the top RERANK_K by score go to the sidecar's cross-encoder as
+           (cue text, description and details) pairs; score becomes rerank x prior. A call that fails or
+           passes 500 ms leaves no new candidate
+  select   activation set first, unscored, except members evicted after profile key eviction_turns
+           rows with no new score or candidate mark; then greedy by score to the budget class, at most 8, passing
+           rerank >= profile key rerank_floor with rerank on, else score >= 0.15
 With profile key models_sidecar true the budget class comes from the sidecar /gate, falling back to the
 caller's class when the sidecar is down. Items are records (id) or corpus chunks ('path#idx').
-Sensitive chunks serve their path only.
+Sensitive chunks serve their path only, and their rerank passage is that path.
+Each injection row stores the hybrid and rerank scores it was selected on; a carried row stores neither.
 """
 import hashlib
 import re
@@ -32,6 +38,7 @@ LEG_K = 40
 SEEDS = 10
 MAX_RECORDS = 8
 FLOOR = 0.15
+RERANK_K = 40
 BUDGET = {"0": 0, "S": 300, "M": 800, "L": 1500}
 CUE_EDGE = 512
 POSTINGS = 200
@@ -57,10 +64,15 @@ class Item:
     record: dict | None = None
     hybrid: float = 0.0
     score: float | None = None
+    rerank: float | None = None
 
     @property
     def tokens(self):
         return tokens(self.description, self.details)
+
+    @property
+    def passage(self):
+        return f"{self.description}\n{self.details}" if self.details else self.description
 
 
 RECORD_COLS = """id, body, lifecycle, resolution, status, maturity, activation_value, activation_at,
@@ -208,6 +220,17 @@ def excluded(store, session, temporal):
     return drop
 
 
+def rescore(store, session, text, items):
+    scores = sidecar.rerank(store, session, text, [(it.key, it.passage, it.score) for it in items])
+    # -- unvetted candidates are noise more often than signal, so a fallback adds none
+    if scores is None:
+        return []
+    for it, s in zip(items, scores):
+        it.rerank = s
+        it.score = s * it.prior
+    return sorted(items, key=lambda it: -it.score)
+
+
 def rank(store, cue, session=None, project=None):
     """(scored candidates best first after exclusion, cue text, cue vector); no floor or budget."""
     text = build_cue(store, cue, session)
@@ -231,16 +254,27 @@ def rank(store, cue, session=None, project=None):
     for k in fused:
         items[k].hybrid = fused[k] / top
         items[k].score = items[k].hybrid * items[k].prior
-    return sorted((items[k] for k in fused), key=lambda it: -it.score), text, qvec
+    ranked = sorted((items[k] for k in fused), key=lambda it: -it.score)
+    if store.prof["rerank"]:
+        ranked = rescore(store, session, text, ranked[:RERANK_K])
+    return ranked, text, qvec
 
 
 def activation_set(store, session):
+    """Items carried from earlier turns; one whose run of rows reaches profile key eviction_turns is skipped."""
+    # -- a run counts a member's rows from its latest scored row, past its latest candidate mark; both
+    #    reset it, and a skipped member writes no row, so the run is derived from the rows and not held
     rows = store.q(
-        """SELECT i.record_id FROM injections i
-           WHERE i.session = %s AND NOT EXISTS
-             (SELECT 1 FROM suppressions s WHERE s.session = i.session AND s.record_id = i.record_id)
-           GROUP BY i.record_id ORDER BY min(i.injected_at), i.record_id""",
-        (session,),
+        """WITH m AS (
+             SELECT record_id, coalesce(max(id) FILTER (WHERE hybrid_score IS NOT NULL), 0) scored,
+                    coalesce(max(id) FILTER (WHERE candidate), 0) marked, min(injected_at) first
+             FROM injections WHERE session = %(s)s GROUP BY record_id)
+           SELECT m.record_id FROM m
+           WHERE NOT EXISTS (SELECT 1 FROM suppressions s WHERE s.session = %(s)s AND s.record_id = m.record_id)
+             AND (SELECT count(*) FROM injections i WHERE i.session = %(s)s AND i.record_id = m.record_id
+                  AND i.id >= m.scored AND i.id > m.marked) < %(n)s
+           ORDER BY m.first, m.record_id""",
+        {"s": session, "n": store.prof["eviction_turns"]},
     )
     keys = [k for (k,) in rows]
     items = hydrate(store, keys)
@@ -264,12 +298,14 @@ def recall(store, req):
     budget = BUDGET[budget_class]
     if budget == 0:
         return resp
+    reranked, floor = store.prof["rerank"], store.prof["rerank_floor"]
     chosen, used = [], 0
     for it, reinjected in [(c, True) for c in carried] + [(r, False) for r in ranked]:
         if len(chosen) == MAX_RECORDS:
             break
-        if not reinjected and it.score < FLOOR:
-            break
+        # -- the rerank gate reads the pair alone: the prior knows nothing about the cue
+        if not reinjected and not (it.rerank >= floor if reranked else it.score >= FLOOR):
+            continue
         n = it.tokens
         if any(c.key == it.key for c, _ in chosen) or used + n > budget:
             continue
@@ -279,9 +315,11 @@ def recall(store, req):
         return resp
     cue_hash = hashlib.sha256(text.encode()).hexdigest()[:16]
     ids = dict(store.q(
-        """INSERT INTO injections (record_id, session, cue_hash, cue_embedding)
-           SELECT unnest(%s::text[]), %s, %s, %s::vector RETURNING record_id, id""",
-        ([c.key for c, _ in chosen], session or UNSCOPED, cue_hash, qvec),
+        """INSERT INTO injections (record_id, session, cue_hash, cue_embedding, hybrid_score, rerank_score)
+           SELECT k, %s, %s, %s::vector, h, r FROM unnest(%s::text[], %s::float8[], %s::float8[]) AS u(k, h, r)
+           RETURNING record_id, id""",
+        (session or UNSCOPED, cue_hash, qvec, [c.key for c, _ in chosen],
+         [None if re else c.hybrid for c, re in chosen], [None if re else c.rerank for c, re in chosen]),
     ))
     resp["token_count"] = used
     resp["records"] = [

@@ -1,10 +1,12 @@
-# Purpose: one FastAPI process on 127.0.0.1 serving the gate, injection-value, and typing endpoints.
+# Purpose: one FastAPI process on 127.0.0.1 serving the gate, injection-value, typing, and rerank endpoints.
 # Commands: python3 -m sidecar.app            (cwd: plugins/models; port from profile key models_port)
 #           python3 scripts/service.py install|start|stop|status
-# Every endpoint answers {"heuristic", "model", "served", "flag"}. A model slot is null until a callable is
+# Gate, score, and type answer {"heuristic", "model", "served", "flag"}. A model slot is null until a callable is
 # registered in MODELS; "served" is the model only when its flag is on and its output is not null.
 # Flags: profile key models_flags {gate, score, type}, overridden by env EMERIL_MODELS_FLAG_<ENDPOINT>=1|0.
 # Heuristics are emeril_memory.heuristics, the functions recall runs in process.
+# Rerank answers {"scores"}, a cross-encoder probability per passage; it loads profile key rerank_model on
+# rerank_device only when profile key rerank is true, and answers 503 otherwise.
 import os
 import sys
 from pathlib import Path
@@ -13,10 +15,12 @@ PLUGINS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PLUGINS / "memory"))
 sys.path.insert(0, str(PLUGINS / "memory" / "scripts"))
 import emeril_profile as profile  # noqa: E402
+import torch  # noqa: E402
 import uvicorn  # noqa: E402
 from emeril_memory import heuristics  # noqa: E402
-from fastapi import FastAPI  # noqa: E402
+from fastapi import FastAPI, HTTPException  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
+from sentence_transformers import CrossEncoder  # noqa: E402
 
 PROFILE = profile.load()
 ENDPOINTS = ("gate", "score", "type")
@@ -24,6 +28,21 @@ ENDPOINTS = ("gate", "score", "type")
 MODELS = dict.fromkeys(ENDPOINTS)
 FLAGS = {e: os.environ.get(f"EMERIL_MODELS_FLAG_{e.upper()}", str(PROFILE["models_flags"][e])).lower() in ("1", "true")
          for e in ENDPOINTS}
+# -- one forward pass per call; a pair longer than this truncates its passage
+RERANK_MAX_TOKENS = 512
+
+
+def load_reranker():
+    device = PROFILE["rerank_device"]
+    if device == "auto":
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    kwargs = {"torch_dtype": torch.float16} if device == "cuda" else {}
+    model = CrossEncoder(PROFILE["rerank_model"], device=device, max_length=RERANK_MAX_TOKENS, model_kwargs=kwargs)
+    model.predict([("warm", "warm")])
+    return model, device
+
+
+RERANKER, RERANK_DEVICE = load_reranker() if PROFILE["rerank"] else (None, None)
 
 app = FastAPI(title="emeril-models")
 
@@ -46,6 +65,11 @@ class ScoreRequest(BaseModel):
     candidates: list[Candidate]
 
 
+class RerankRequest(BaseModel):
+    query: str
+    passages: list[str]
+
+
 class TypeRequest(BaseModel):
     description: str
     details: str | None = None
@@ -62,7 +86,8 @@ def respond(name, req, heuristic):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "models": {e: MODELS[e] is not None for e in ENDPOINTS}, "flags": FLAGS}
+    rerank = None if RERANKER is None else {"model": PROFILE["rerank_model"], "device": RERANK_DEVICE}
+    return {"status": "ok", "models": {e: MODELS[e] is not None for e in ENDPOINTS}, "flags": FLAGS, "rerank": rerank}
 
 
 @app.post("/gate")
@@ -78,6 +103,14 @@ def score(req: ScoreRequest):
 @app.post("/type")
 def type_(req: TypeRequest):
     return respond("type", req, heuristics.type_rule(req.lifecycle, req.shape))
+
+
+@app.post("/rerank")
+def rerank(req: RerankRequest):
+    if RERANKER is None:
+        raise HTTPException(503, "reranker not loaded: profile key rerank is false")
+    pairs = [(req.query, p) for p in req.passages]
+    return {"scores": RERANKER.predict(pairs, batch_size=len(pairs)).tolist()}
 
 
 if __name__ == "__main__":

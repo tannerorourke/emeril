@@ -2,6 +2,7 @@ numpy
 pytest
 psycopg[binary]
 pgvector
+torch
 sentence-transformers
 fastapi
 uvicorn

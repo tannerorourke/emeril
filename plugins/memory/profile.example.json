@@ -16,5 +16,10 @@
     "gate": false,
     "score": false,
     "type": false
-  }
+  },
+  "rerank": false,
+  "rerank_model": "BAAI/bge-reranker-base",
+  "rerank_device": "auto",
+  "rerank_floor": 0.3,
+  "eviction_turns": 4
 }

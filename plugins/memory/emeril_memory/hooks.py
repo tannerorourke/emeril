@@ -1,7 +1,8 @@
 """Hook routes: POST /hook/<event> beside /mcp, JSON in and out, for hooks that use plain urllib.
 
 Used by: service.py; the scripts in scripts/hooks/ are the callers
-  session_start  {session, project?, host?, transcript_path?}  register, memory_open -> {text} (the prefix)
+  session_start  {session, project?, host?, transcript_path?}  register, memory_open -> {text} (the prefix; with
+                 profile key rerank true and the sidecar's reranker not loaded, DEGRADED is its first line)
   prompt         {session, prompt, project?, host?, budget_class?, transcript_path?}  heartbeat, memory_recall
                  -> {text} (the recalled block, empty when nothing clears the floor)
   read           {session, path}  full Read of a corpus path -> {records}
@@ -18,9 +19,11 @@ import psycopg
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from emeril_memory import recall, sessions
+from emeril_memory import recall, sessions, sidecar
 
 HOST = "claude-code"
+# -- recall adds nothing new while the reranker is down; saying so keeps a quiet memory from reading as an empty one
+DEGRADED = "Emeril memory is degraded: the reranker did not answer, so no new memory is recalled."
 
 
 def render_prefix(p):
@@ -57,7 +60,10 @@ def session_start(store, body):
     sessions.register(store, body["session"], body.get("host", HOST), body.get("project"), body.get("transcript_path"))
     resp = sessions.open_session(store, {"schema_version": 1, "session": body["session"],
                                 **({"project": body["project"]} if body.get("project") else {})})
-    return {"text": render_prefix(resp["prefix"])}
+    text = render_prefix(resp["prefix"])
+    if store.prof["rerank"] and not sidecar.reranker_ready(store):
+        text = f"{DEGRADED}\n{text}"
+    return {"text": text}
 
 
 def prompt(store, body):

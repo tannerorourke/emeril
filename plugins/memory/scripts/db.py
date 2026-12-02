@@ -7,7 +7,9 @@ Used by: hand and the memory service
   python3 db.py down     stop the container, keep the data volume
   python3 db.py dsn      print the connection string without the password
 Credentials live in <memory_dir>/pg.env (mode 600).
+Env EMERIL_PG_DSN names another database for every command and for the service, such as a scratch copy.
 """
+import os
 import secrets
 import subprocess
 import sys
@@ -21,7 +23,7 @@ import emeril_profile as profile  # noqa: E402
 PLUGIN = Path(__file__).resolve().parent.parent
 COMPOSE = PLUGIN / "compose.yaml"
 MIGRATIONS = PLUGIN / "migrations"
-DSN = "postgresql://emeril@127.0.0.1:5433/emeril"
+DSN = os.environ.get("EMERIL_PG_DSN", "postgresql://emeril@127.0.0.1:5433/emeril")
 
 
 def env_file() -> Path:

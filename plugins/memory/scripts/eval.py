@@ -3,6 +3,8 @@
   python3 eval.py CUES.json [--per-cue]
 CUES.json: [{"cue": str, "expected": [record id or corpus path, ...], "project": str?}]
 Ranks in process with the service's pipeline, before the floor and budget, and writes no injections.
+With profile key rerank true the ranking calls the models sidecar, which must be up, and logs one
+sidecar_log row per cue.
 An item hits an expected entry by its id, or by its corpus path (a chunk's path, a record's source).
   recall@5     share of a cue's expected entries hit in its top 5, averaged over cues
   precision@5  share of the top 5 that hit any expected entry, averaged over cues

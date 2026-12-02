@@ -11,7 +11,8 @@ ExecStart=@PYTHON@ -m sidecar.app
 Environment=PYTHONUNBUFFERED=1
 Restart=on-failure
 RestartSec=5
-MemoryMax=2G
+# Peak resident 2.5 GB with the reranker loaded on a GPU, reached while its weights load
+MemoryMax=3G
 
 [Install]
 WantedBy=default.target

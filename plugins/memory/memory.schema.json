@@ -155,7 +155,7 @@
     },
     "memory_recall_response": {
       "title": "memory_recall response",
-      "description": "At most 8 records, nothing scoring below 0.15, within the budget class. Empty when nothing clears the threshold.",
+      "description": "At most 8 records within the budget class. With profile key rerank on, a record passes when its rerank score reaches rerank_floor, and passing records are ordered by rerank score x prior; with it off, a record passes at hybrid_score x prior of 0.15 or more, ordered by that score. Empty when nothing passes.",
       "type": "object",
       "properties": {
         "schema_version": {"const": 1},
@@ -174,7 +174,7 @@
               "score": {
                 "type": ["number", "null"],
                 "minimum": 0,
-                "description": "hybrid_score x relevance x maturity factor x injection_value; null for activation-set records re-injected without scoring."
+                "description": "rerank score x prior with rerank on, else hybrid_score x prior; the prior is relevance x maturity factor x injection_value. Null for activation-set records re-injected without scoring."
               },
               "reinjected": {"type": "boolean", "description": "True when carried from the activation set."}
             },
