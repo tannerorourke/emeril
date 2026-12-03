@@ -23,14 +23,17 @@ Pipeline
 With profile key models_sidecar true the budget class comes from the sidecar /gate, falling back to the
 caller's class when the sidecar is down. Items are records (id) or corpus chunks ('path#idx').
 Sensitive chunks serve their path only, and their rerank passage is that path.
-Each injection row stores the hybrid and rerank scores it was selected on; a carried row stores neither.
+Each injection row stores the hybrid and rerank scores it was selected on (a carried row stores neither),
+and the contract version and body form (profile keys contract_version, render_body) it was served under.
+Each returned record carries its labels (labels.py). Under render_body gist, details is the first 200
+characters cut at a word; under chunk it is whole.
 """
 import hashlib
 import re
 from dataclasses import dataclass
 from datetime import timedelta
 
-from emeril_memory import sidecar
+from emeril_memory import labels, sidecar
 from emeril_memory.store import now, tokens
 
 K_RRF = 60
@@ -65,6 +68,7 @@ class Item:
     hybrid: float = 0.0
     score: float | None = None
     rerank: float | None = None
+    labels: dict | None = None
 
     @property
     def tokens(self):
@@ -76,23 +80,24 @@ class Item:
 
 
 RECORD_COLS = """id, body, lifecycle, resolution, status, maturity, activation_value, activation_at,
-    injection_count, injection_utilized, valid_until, body->'provenance'->>'source', prior"""
+    injection_count, injection_utilized, valid_until, body->'provenance'->>'source', prior, valid_from"""
 
 
 def _record_item(row):
-    rid, body, lifecycle, resolution, status, maturity, act, act_at, inj, util, valid_until, source, prior = row
+    rid, body, lifecycle, resolution, status, maturity, act, act_at, inj, util, valid_until, source, prior, valid_from = row
     rec = dict(profile=body["relevance_profile"], lifecycle=lifecycle, resolution=resolution, status=status,
                maturity=maturity, activation=act, activation_at=act_at, injections=inj, utilized=util,
-               valid_until=valid_until)
+               valid_until=valid_until, body=body, valid_from=valid_from)
     return Item(rid, "record", rid, source, body["description"], body.get("details"), prior, rec)
 
 
-def _chunk_item(path, idx, path_class, content, prior):
+def _chunk_item(path, idx, path_class, content, prior, asserted_by, modified_at):
+    lab = labels.chunk_labels(asserted_by, modified_at, path_class, now())
     if path_class == "sensitive":
-        return Item(f"{path}#{idx}", "chunk", path, path, path, None, prior)
+        return Item(f"{path}#{idx}", "chunk", path, path, path, None, prior, labels=lab)
     first = content.split("\n", 1)[0]
     desc = f"{path} > {first.lstrip('#').strip()}" if first.startswith("#") else path
-    return Item(f"{path}#{idx}", "chunk", path, path, desc, content, prior)
+    return Item(f"{path}#{idx}", "chunk", path, path, desc, content, prior, labels=lab)
 
 
 def hydrate(store, keys):
@@ -105,8 +110,9 @@ def hydrate(store, keys):
             out[row[0]] = _record_item(row)
     if pairs:
         rows = store.q(
-            """SELECT c.path, c.chunk_idx, c.path_class, c.content, c.prior FROM chunks c
-               JOIN unnest(%s::text[], %s::int[]) AS k(path, idx) ON c.path = k.path AND c.chunk_idx = k.idx""",
+            """SELECT c.path, c.chunk_idx, c.path_class, c.content, c.prior, p.asserted_by, p.modified_at FROM chunks c
+               JOIN unnest(%s::text[], %s::int[]) AS k(path, idx) ON c.path = k.path AND c.chunk_idx = k.idx
+               LEFT JOIN provenance p ON p.class = 'corpus' AND p.source = c.path""",
             ([p for p, _ in pairs], [int(i) for _, i in pairs]),
         )
         for row in rows:
@@ -281,10 +287,28 @@ def activation_set(store, session):
     return [items[k] for k in keys if k in items and not (items[k].record and items[k].record["status"] == "archived")]
 
 
+def label_items(store, items):
+    """Labels for each chosen item: a chunk's were set at hydration; a record's are read from its body now."""
+    t = now()
+    preds = [it.record["body"]["version"]["predecessor"] for it in items
+             if it.record and (it.record["body"].get("version") or {}).get("predecessor")]
+    desc = dict(store.q("SELECT id, body->>'description' FROM records WHERE id = ANY(%s)", (preds,))) if preds else {}
+    for it in items:
+        if it.record:
+            r = it.record
+            it.labels = labels.record_labels(r["body"], r["lifecycle"], r["status"], r["valid_from"], t,
+                                             desc.get((r["body"].get("version") or {}).get("predecessor")))
+            it.labels["pointer"] = it.path if r["body"]["provenance"]["class"] == "corpus" else None
+        else:
+            it.labels["pointer"] = it.path
+
+
 def recall(store, req):
     requested = req["budget_class"]
     session = req.get("session")
-    resp = {"schema_version": 1, "budget_class": requested, "token_count": 0, "records": []}
+    version, body_form = store.prof["contract_version"], store.prof["render_body"]
+    resp = {"schema_version": 1, "contract_version": version, "budget_class": requested, "token_count": 0,
+            "records": []}
     # -- an explicit '0' from the caller is final; the gate only chooses among the budgets it was offered
     if BUDGET[requested] == 0:
         return resp
@@ -315,16 +339,19 @@ def recall(store, req):
         return resp
     cue_hash = hashlib.sha256(text.encode()).hexdigest()[:16]
     ids = dict(store.q(
-        """INSERT INTO injections (record_id, session, cue_hash, cue_embedding, hybrid_score, rerank_score)
-           SELECT k, %s, %s, %s::vector, h, r FROM unnest(%s::text[], %s::float8[], %s::float8[]) AS u(k, h, r)
+        """INSERT INTO injections (record_id, session, cue_hash, cue_embedding, hybrid_score, rerank_score,
+             contract_version, render_body)
+           SELECT k, %s, %s, %s::vector, h, r, %s, %s FROM unnest(%s::text[], %s::float8[], %s::float8[]) AS u(k, h, r)
            RETURNING record_id, id""",
-        (session or UNSCOPED, cue_hash, qvec, [c.key for c, _ in chosen],
+        (session or UNSCOPED, cue_hash, qvec, version, body_form, [c.key for c, _ in chosen],
          [None if re else c.hybrid for c, re in chosen], [None if re else c.rerank for c, re in chosen]),
     ))
     resp["token_count"] = used
+    label_items(store, [c for c, _ in chosen])
     resp["records"] = [
-        {"id": c.key, "injection_id": str(ids[c.key]), "description": c.description, "details": c.details,
-         "score": None if re else round(c.score, 4), "reinjected": re}
+        {"id": c.key, "injection_id": str(ids[c.key]), "description": c.description,
+         "details": labels.gist(c.details) if body_form == "gist" else c.details,
+         "score": None if re else round(c.score, 4), "reinjected": re, **c.labels}
         for c, re in chosen
     ]
     return resp

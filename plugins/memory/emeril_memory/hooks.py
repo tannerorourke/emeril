@@ -1,10 +1,11 @@
 """Hook routes: POST /hook/<event> beside /mcp, JSON in and out, for hooks that use plain urllib.
 
 Used by: service.py; the scripts in scripts/hooks/ are the callers
-  session_start  {session, project?, host?, transcript_path?}  register, memory_open -> {text} (the prefix; with
+  session_start  {session, project?, host?, transcript_path?}  register, memory_open -> {text} (the prefix, rendered
+                 by render.py under profile key contract_version: c1 labelled elements, c0 the plain lists; with
                  profile key rerank true and the sidecar's reranker not loaded, DEGRADED is its first line)
   prompt         {session, prompt, project?, host?, budget_class?, transcript_path?}  heartbeat, memory_recall
-                 -> {text} (the recalled block, empty when nothing clears the floor)
+                 -> {text} (the recalled block, rendered the same way; empty when nothing clears the floor)
   read           {session, path}  full Read of a corpus path -> {records}
   stop           {session, last_assistant_message, transcript_path?}  candidates, re-arm -> {candidates}
   close          {session, transcript_path?, project?, host?}  memory_close -> the tool response
@@ -19,48 +20,18 @@ import psycopg
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from emeril_memory import recall, sessions, sidecar
+from emeril_memory import recall, render, sessions, sidecar
 
 HOST = "claude-code"
 # -- recall adds nothing new while the reranker is down; saying so keeps a quiet memory from reading as an empty one
 DEGRADED = "Emeril memory is degraded: the reranker did not answer, so no new memory is recalled."
 
 
-def render_prefix(p):
-    out = ["Emeril memory prefix (frozen for this session)"]
-    if p["core_memories"]:
-        out += ["Core:"] + [f"- {m['description']}" for m in p["core_memories"]]
-    if p["open_loops"]:
-        out += ["Open loops:"] + [f"- {m['description']}{' (stale)' if m['stale'] else ''}" for m in p["open_loops"]]
-    if p["recent_sessions"]:
-        out += ["Recent sessions:"] + [
-            f"- {s['project'] or 'no project'}, closed {s['closed_at']}: {s['summary']}" for s in p["recent_sessions"]]
-    if p["active_tasks"]:
-        out.append("Active tasks: " + "; ".join(p["active_tasks"]))
-    if p["entities"]:
-        out.append("Entities: " + ", ".join(p["entities"]))
-    if p["open_sessions"]:
-        out.append("Open sessions: " + ", ".join(f"{s['session']} ({s['project'] or 'no project'})" for s in p["open_sessions"]))
-    out.append(f"Last consolidation: {p['last_consolidation'] or 'never'}")
-    return "\n".join(out)
-
-
-def render_recall(resp):
-    if not resp["records"]:
-        return ""
-    out = ["Emeril recalled memory (matched on this prompt; may be irrelevant, ignore what is)"]
-    for r in resp["records"]:
-        out.append(f"- [{r['id']}] {r['description']}")
-        if r["details"]:
-            out.append(f"  {r['details']}")
-    return "\n".join(out)
-
-
 def session_start(store, body):
     sessions.register(store, body["session"], body.get("host", HOST), body.get("project"), body.get("transcript_path"))
     resp = sessions.open_session(store, {"schema_version": 1, "session": body["session"],
                                 **({"project": body["project"]} if body.get("project") else {})})
-    text = render_prefix(resp["prefix"])
+    text = render.prefix(resp["prefix"], resp["contract_version"])
     if store.prof["rerank"] and not sidecar.reranker_ready(store):
         text = f"{DEGRADED}\n{text}"
     return {"text": text}
@@ -75,7 +46,8 @@ def prompt(store, body):
     req = {"schema_version": 1, "cue": body["prompt"], "budget_class": body.get("budget_class", "M"), "session": session}
     if body.get("project"):
         req["project"] = body["project"]
-    return {"text": render_recall(recall.recall(store, req))}
+    resp = recall.recall(store, req)
+    return {"text": render.recall(resp, resp["contract_version"])}
 
 
 def read(store, body):

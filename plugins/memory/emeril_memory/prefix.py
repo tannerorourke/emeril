@@ -7,49 +7,83 @@ Used by: service.py (memory_open)
   recent_sessions  sessions closed inside summary_window_days that carry a summary
   active_tasks, entities  from records encoded in those sessions
   open_sessions    sessions not closed, other than this one
+core_memories    the always-loaded items whose scope is none or the session's project
 Token target 1500, cap 2500; over the cap the oldest summaries drop first, never loops or core.
+The rendered block is also held to CHAR_CAP characters: the oldest summaries drop first, then the oldest
+open loops, and core is never cut.
+Each item carries its labels (labels.py); a recent session carries its age.
 """
 import json
 from datetime import timedelta
 
+from emeril_memory import labels, render
 from emeril_memory.priors import shape
-from emeril_memory.store import days, iso, now, ntok, parse_ts, tokens
+from emeril_memory.store import iso, now, ntok, parse_ts, tokens
 
 CAP = 2500
+CHAR_CAP = 9000
+
+
+def _predecessors(store, bodies):
+    """Description of each body's predecessor, by predecessor id."""
+    ids = [b["version"]["predecessor"] for b in bodies if (b.get("version") or {}).get("predecessor")]
+    return dict(store.q("SELECT id, body->>'description' FROM records WHERE id = ANY(%s)", (ids,))) if ids else {}
 
 
 def _loops(store, t):
-    out = []
     rows = store.q(
-        """SELECT id, body->>'description', lifecycle, valid_from, body->'relevance_profile'
+        """SELECT id, body, lifecycle, status, valid_from
            FROM records WHERE status = 'active' AND resolution = 'open'
              AND lifecycle IN ('open_intention', 'trigger_event')
            ORDER BY valid_from, id"""
     )
-    for rid, desc, lifecycle, valid_from, prof in rows:
-        if lifecycle == "open_intention":
-            stale = days(t - valid_from) > prof.get("stale_after_days", 90)
-        else:
-            if shape({"profile": prof, "resolution": "open"}, t) == 0 and t < parse_ts(prof["cue_at"]):
-                continue
-            stale = days(t - parse_ts(prof["cue_at"])) > prof.get("grace_days", 7)
-        out.append({"id": rid, "description": desc, "lifecycle": lifecycle, "stale": stale})
+    pred = _predecessors(store, [r[1] for r in rows])
+    out = []
+    for rid, body, lifecycle, status, valid_from in rows:
+        prof = body["relevance_profile"]
+        if lifecycle == "trigger_event" and shape({"profile": prof, "resolution": "open"}, t) == 0 \
+                and t < parse_ts(prof["cue_at"]):
+            continue
+        lab = labels.record_labels(body, lifecycle, status, valid_from, t,
+                                   pred.get((body.get("version") or {}).get("predecessor")))
+        out.append({"id": rid, "description": body["description"], "lifecycle": lifecycle, **lab})
     return out
 
 
-def assemble(store, session):
+def _core(store, t, project):
+    rows = store.q(
+        """SELECT id, body, lifecycle, status, valid_from FROM records
+           WHERE status = 'active' AND maturity >= 1.0 AND body->'relevance_profile'->>'shape' = 'constant'
+             AND (project IS NULL OR project = %s)
+           ORDER BY activation_value DESC, id""",
+        (project,),
+    )
+    pred = _predecessors(store, [r[1] for r in rows])
+    return [{"id": rid, "description": body["description"],
+             **labels.record_labels(body, lifecycle, status, valid_from, t,
+                                    pred.get((body.get("version") or {}).get("predecessor")))}
+            for rid, body, lifecycle, status, valid_from in rows]
+
+
+def cap_chars(prefix, version):
+    """Drop the oldest summaries, then the oldest open loops, until the rendered block fits CHAR_CAP."""
+    def size():
+        return len(render.prefix(prefix, version))
+
+    # -- recent_sessions is newest first and open_loops oldest first, so the oldest is last and first
+    while size() > CHAR_CAP and prefix["recent_sessions"]:
+        prefix["recent_sessions"].pop()
+    while size() > CHAR_CAP and prefix["open_loops"]:
+        prefix["open_loops"].pop(0)
+    return prefix
+
+
+def assemble(store, session, project=None):
     t = now()
     window = timedelta(days=store.prof["summary_window_days"])
-    core = [
-        {"id": rid, "description": d}
-        for rid, d in store.q(
-            """SELECT id, body->>'description' FROM records
-               WHERE status = 'active' AND maturity >= 1.0 AND body->'relevance_profile'->>'shape' = 'constant'
-               ORDER BY activation_value DESC, id"""
-        )
-    ]
     recent = [
-        {"session": sid, "project": proj, "closed_at": iso(closed), "summary": summary}
+        {"session": sid, "project": proj, "closed_at": iso(closed), "summary": summary,
+         "age": labels.age(closed, t)}
         for sid, proj, closed, summary in store.q(
             """SELECT id, project, closed, summary FROM sessions
                WHERE closed >= %s AND summary IS NOT NULL ORDER BY closed DESC""",
@@ -66,7 +100,7 @@ def assemble(store, session):
             tasks.append(task)
         entities += [e for e in ents if e not in entities]
     prefix = {
-        "core_memories": core,
+        "core_memories": _core(store, t, project),
         "open_loops": _loops(store, t),
         "recent_sessions": recent,
         "active_tasks": tasks,
@@ -87,6 +121,7 @@ def assemble(store, session):
     while n > CAP and prefix["recent_sessions"]:
         prefix["recent_sessions"].pop()
         n -= costs.pop()
+    cap_chars(prefix, store.prof["contract_version"])
     prefix["token_count"] = tokens(json.dumps(prefix))
     return prefix
 
@@ -94,6 +129,7 @@ def assemble(store, session):
 def memory_open(store, req):
     session = req["session"]
     if session not in store.prefixes:
-        store.prefixes[session] = assemble(store, session)
+        store.prefixes[session] = assemble(store, session, req.get("project"))
         store.projects[session] = req.get("project")
-    return {"schema_version": 1, "session": session, "prefix": store.prefixes[session]}
+    return {"schema_version": 1, "contract_version": store.prof["contract_version"], "session": session,
+            "prefix": store.prefixes[session]}

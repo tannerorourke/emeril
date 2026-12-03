@@ -17,7 +17,7 @@ import mcp_types as types
 import uvicorn
 from mcp.server.lowlevel.server import Server
 
-from emeril_memory import hooks, peek, recall, schemas, sessions, summary, write
+from emeril_memory import contract, hooks, peek, recall, schemas, sessions, summary, write
 from emeril_memory.store import Store
 
 HANDLERS = {
@@ -30,11 +30,22 @@ HANDLERS = {
 }
 UNLOCKED = {"memory_recall", "memory_peek"}
 REQUESTS = {t: schemas.validator(f"{t}_request") for t in schemas.TOOLS}
+DESCRIPTIONS = {
+    "memory_recall": "Search the user's long-term memory with your own cue when the recalled block is empty or misses "
+                     "what the task needs, and before asking the user for context. Returns labelled items.",
+    "memory_peek": "Get the cheapest stored representation of a note by path (summary, gist, chunk) before reading "
+                   "the whole file.",
+    "memory_suppress": "Drop an item and label why: intrusive (off-topic), obstructive (reopens something settled), "
+                       "outdated (was true, has ended), wrong (never true). The last two close a stored memory for good; "
+                       "a note from a file is dropped for the session.",
+    "memory_write": "Save one memory. Pass `note` with its text in the user's words, its kind, and who asserted it; "
+                    "add the reason, the user's exact words as evidence, a scope, an end date, or the id it replaces "
+                    "when they apply.",
+    "memory_open": "Return the session prefix. The session hooks call this in Claude Code.",
+    "memory_close": "Close a session and queue its summary. The session hooks call this in Claude Code.",
+}
 LISTING = types.ListToolsResult(tools=[
-    types.Tool(name=t, description=schemas.TOOLS_SCHEMA["$defs"][f"{t}_request"]["title"].replace(" request", "")
-               + ": " + schemas.TOOLS_SCHEMA["$defs"][f"{t}_response"].get("description", ""),
-               inputSchema=schemas.input_schema(t))
-    for t in schemas.TOOLS
+    types.Tool(name=t, description=DESCRIPTIONS[t], inputSchema=schemas.input_schema(t)) for t in schemas.TOOLS
 ])
 
 
@@ -63,7 +74,7 @@ def build(store):
         return types.CallToolResult(content=[types.TextContent(text=note or json.dumps(result))],
                                     structuredContent=result)
 
-    return Server("emeril-memory", version="0.1.0", on_list_tools=list_tools, on_call_tool=call_tool)
+    return Server("emeril-memory", version="0.1.0", instructions=contract.TEXT, on_list_tools=list_tools, on_call_tool=call_tool)
 
 
 def main():
