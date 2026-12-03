@@ -14,8 +14,9 @@ from psycopg.types.json import Jsonb
 from emeril_memory import heuristics
 
 TIMEOUT = 2.0
-# -- a prompt hook gives recall 900 ms in all; a late rerank adds nothing rather than stall the prompt
-RERANK_TIMEOUT = 0.5
+# -- an idle GPU clocks down and takes 300 to 500 ms for a call it does in 100 warm; the prompt hook
+#    allows recall 1.5 s in all
+RERANK_TIMEOUT = 0.8
 # -- session start asks once before printing the prefix, so the wait stays under the hook's patience
 HEALTH_TIMEOUT = 0.3
 # -- one pooled client: a fresh httpx client per call builds an ssl context, ~15 ms

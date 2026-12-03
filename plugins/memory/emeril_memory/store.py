@@ -50,6 +50,7 @@ class Store:
         self.lock = threading.Lock()
         self.prefixes = {}
         self.projects = {}
+        self.replies = {}
         self.prefix_vecs = {}
         self._local = threading.local()
         self.embed_query("warm")

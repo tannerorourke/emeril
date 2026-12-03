@@ -6,7 +6,8 @@ Used by: service.py; the scripts in scripts/hooks/ are the callers
   prompt         {session, prompt, project?, host?, budget_class?, transcript_path?}  heartbeat, memory_recall
                  -> {text} (the recalled block, empty when nothing clears the floor)
   read           {session, path}  full Read of a corpus path -> {records}
-  stop           {session, last_assistant_message, transcript_path?}  candidates, re-arm -> {candidates}
+  stop           {session, last_assistant_message, transcript_path?}  candidates, re-arm, keep the reply's
+                 tail for the next prompt's cue -> {candidates}
   close          {session, transcript_path?, project?, host?}  memory_close -> the tool response
 Each route calls the functions the tools use. Writes hold the store lock; recall, the read path, does not.
 A failed store connection answers 503.
@@ -84,6 +85,8 @@ def read(store, body):
 
 def stop(store, body):
     n = sessions.candidates(store, body["session"], body["last_assistant_message"])
+    # -- kept for the next prompt's cue; only the tail recall reads, and only in memory
+    store.replies[body["session"]] = body["last_assistant_message"][-recall.REPLY_TAIL:]
     sessions.rearm(store, body["session"], body.get("transcript_path"))
     return {"candidates": n}
 

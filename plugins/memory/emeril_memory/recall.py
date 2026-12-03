@@ -5,7 +5,8 @@ Every step is an index lookup or works on the candidates it returns; nothing sca
 or store size.
 Pipeline
   cue      request cue plus the session prefix's active tasks and entities, cut to its first and last
-           CUE_EDGE characters, embedded once
+           CUE_EDGE characters; a request cue of at most SHORT_CUE characters is led by the last
+           REPLY_TAIL characters of the session's previous reply, which it often answers. Embedded once
   legs     dense top 40 (hnsw over chunks and records), lexical top 40 (stored tsvectors, OR of the cue's
            rarest lexemes by lexicon document frequency while their summed frequency stays within POSTINGS),
            graph: one hop over edges from the top 10 seeds, capped at 40; a project argument puts that
@@ -16,7 +17,7 @@ Pipeline
   score    hybrid x stored prior (priors.py)
   rerank   with profile key rerank true: the top RERANK_K by score go to the sidecar's cross-encoder as
            (cue text, description and details) pairs; score becomes rerank x prior. A call that fails or
-           passes 500 ms leaves no new candidate
+           passes 800 ms leaves no new candidate
   select   activation set first, unscored, except members evicted after profile key eviction_turns
            rows with no new score or candidate mark; then greedy by score to the budget class, at most 8, passing
            rerank >= profile key rerank_floor with rerank on, else score >= 0.15
@@ -41,6 +42,8 @@ FLOOR = 0.15
 RERANK_K = 40
 BUDGET = {"0": 0, "S": 300, "M": 800, "L": 1500}
 CUE_EDGE = 512
+REPLY_TAIL = 400
+SHORT_CUE = 100
 POSTINGS = 200
 HISTORICAL_GRACE = timedelta(days=1)
 UNSCOPED = "unscoped"
@@ -199,7 +202,12 @@ def build_cue(store, cue, session):
     prefix = store.prefixes.get(session)
     extra = (prefix["active_tasks"] + prefix["entities"]) if prefix else []
     text = " ".join([cue, *extra])
-    return text if len(text) <= 2 * CUE_EDGE else text[:CUE_EDGE] + "\n" + text[-CUE_EDGE:]
+    if len(text) > 2 * CUE_EDGE:
+        return text[:CUE_EDGE] + "\n" + text[-CUE_EDGE:]
+    # -- 'yes, both' names no subject; the reply it answers does. A longer prompt carries its own,
+    #    and a reply in front of it pulls recall toward the previous topic
+    reply = store.replies.get(session, "") if len(cue) <= SHORT_CUE else ""
+    return f"{reply}\n{text}" if reply else text
 
 
 def excluded(store, session, temporal):

@@ -12,6 +12,6 @@ body = {"session": ev["session_id"], "prompt": ev["prompt"], "project": common.p
         "transcript_path": ev["transcript_path"]}
 if os.environ.get("EMERIL_BUDGET_CLASS"):
     body["budget_class"] = os.environ["EMERIL_BUDGET_CLASS"]
-out = common.post("prompt", body, 0.9)
+out = common.post("prompt", body, 1.5)
 if out and out["text"]:
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": out["text"]}}))
