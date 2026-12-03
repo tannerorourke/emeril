@@ -68,9 +68,9 @@ def write(store, req):
         if r["project"]:
             conn.execute("INSERT INTO edges (src, dst, kind) VALUES (%s,%s,'project')", (r["id"], r["project"]))
         conn.execute(
-            """INSERT INTO provenance (class, source, hash) VALUES (%s,%s,%s)
-               ON CONFLICT (class, source) DO UPDATE SET last_seen = now()""",
-            (prov["class"], prov["source"], prov["hash"]),
+            """INSERT INTO provenance (class, source, hash, asserted_by) VALUES (%s,%s,%s,%s)
+               ON CONFLICT (class, source) DO UPDATE SET last_seen = now(), asserted_by = excluded.asserted_by""",
+            (prov["class"], prov["source"], prov["hash"], prov["asserted_by"]),
         )
         pred = (r.get("version") or {}).get("predecessor")
         if pred:

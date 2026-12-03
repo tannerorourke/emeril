@@ -159,10 +159,12 @@
         "class": {"enum": ["corpus", "episode", "ledger", "trace"]},
         "source": {"type": "string", "minLength": 1, "description": "Source id: a path for corpus, a session id for episode, and so on."},
         "hash": {"type": "string", "pattern": "^sha256:.+"},
+        "asserted_by": {"enum": ["user", "assistant", "document", "tool"], "description": "Whose statement the record is; class records which input it came from."},
+        "evidence": {"type": ["string", "null"], "description": "The user's words, verbatim, that the record rests on."},
         "depth": {"enum": ["summary", "gist", "chunk"], "description": "How deep the source was perceived."},
         "perceived_at": {"$ref": "#/$defs/timestamp"}
       },
-      "required": ["class", "source", "hash", "depth", "perceived_at"],
+      "required": ["class", "source", "hash", "asserted_by", "depth", "perceived_at"],
       "additionalProperties": false
     },
     "version": {
@@ -175,6 +177,8 @@
       "required": ["predecessor", "successor"],
       "additionalProperties": false
     },
+    "stance": {"enum": ["attested", "inferred", "belief"], "default": "attested", "description": "Attested: stated. Inferred: a claim nobody stated, derived by the system. Belief: a claim the user held that is opinion or was contested; details then carries the correction."},
+    "sensitive": {"type": "boolean", "default": false, "description": "Set by a short-form save and by the import's review list."},
     "revived": {"type": "integer", "minimum": 0, "default": 0, "description": "Times an archived record returned to active."},
     "description": {"type": "string", "minLength": 1, "description": "The gist, ten words at most."},
     "details": {"type": ["string", "null"], "description": "The chunk, only when the gist is not enough."},
@@ -204,7 +208,7 @@
       "access": {"memory": 4, "total": 4, "by_surface": {"description": 4}, "last": "2026-10-10T18:02:00Z"},
       "injections": {"count": 6, "utilized": 4, "harmful": 0},
       "encoding": {"task": "profile setup", "entities": ["birthday"], "session": "s_41c", "at": "2026-09-01T09:00:00Z"},
-      "provenance": {"class": "episode", "source": "s_41c", "hash": "sha256:3b1f", "depth": "gist", "perceived_at": "2026-09-01T09:05:00Z"},
+      "provenance": {"class": "episode", "source": "s_41c", "hash": "sha256:3b1f", "asserted_by": "assistant", "depth": "gist", "perceived_at": "2026-09-01T09:05:00Z"},
       "description": "Birthday is 10/14"
     },
     {
@@ -224,7 +228,7 @@
       "access": {"memory": 2, "total": 2, "by_surface": {"description": 2}, "last": "2026-10-01T08:00:00Z"},
       "injections": {"count": 3, "utilized": 2, "harmful": 0},
       "encoding": {"task": "trip planning", "entities": ["climbing", "mountains"], "session": "s_77a", "at": "2026-08-02T12:00:00Z"},
-      "provenance": {"class": "episode", "source": "s_77a", "hash": "sha256:9d02", "depth": "gist", "perceived_at": "2026-08-02T12:10:00Z"},
+      "provenance": {"class": "episode", "source": "s_77a", "hash": "sha256:9d02", "asserted_by": "assistant", "depth": "gist", "perceived_at": "2026-08-02T12:10:00Z"},
       "version": {"predecessor": null, "successor": null},
       "description": "User climbs mountains"
     },
@@ -245,7 +249,7 @@
       "access": {"memory": 3, "total": 5, "by_surface": {"description": 3, "details": 1}, "last": "2026-10-10T18:02:00Z"},
       "injections": {"count": 2, "utilized": 1, "harmful": 0},
       "encoding": {"task": "stage 2 planning", "entities": ["emeril", "memory-plan"], "session": "s_9f2", "at": "2026-10-10T18:02:00Z"},
-      "provenance": {"class": "corpus", "source": "notes/emeril/memory-layers.md", "hash": "sha256:ab12", "depth": "chunk", "perceived_at": "2026-10-10T18:00:00Z"},
+      "provenance": {"class": "corpus", "source": "notes/emeril/memory-layers.md", "hash": "sha256:ab12", "asserted_by": "document", "depth": "chunk", "perceived_at": "2026-10-10T18:00:00Z"},
       "description": "Finish the two design docs before revising the plans",
       "details": "Gaps worked through 2026-10-10; plans revised after."
     },
@@ -266,7 +270,7 @@
       "access": {"memory": 0, "total": 0, "by_surface": {}, "last": null},
       "injections": {"count": 0, "utilized": 0, "harmful": 0},
       "encoding": {"task": "weekly review", "entities": ["alpha"], "session": "s_5d0", "at": "2026-10-01T00:00:00Z"},
-      "provenance": {"class": "ledger", "source": "notes/Reminders.md#L12", "hash": "sha256:c7e4", "depth": "gist", "perceived_at": "2026-10-01T00:05:00Z"},
+      "provenance": {"class": "ledger", "source": "notes/Reminders.md#L12", "hash": "sha256:c7e4", "asserted_by": "user", "depth": "gist", "perceived_at": "2026-10-01T00:05:00Z"},
       "description": "Prioritize project alpha for the next month"
     },
     {
@@ -286,7 +290,7 @@
       "access": {"memory": 1, "total": 1, "by_surface": {"description": 1}, "last": "2026-10-13T09:00:00Z"},
       "injections": {"count": 0, "utilized": 0, "harmful": 0},
       "encoding": {"task": null, "entities": ["birthday"], "session": "s_a10", "at": "2026-10-13T09:00:00Z"},
-      "provenance": {"class": "trace", "source": "traces/alpha/run-0042.json", "hash": "sha256:5e88", "depth": "gist", "perceived_at": "2026-10-13T09:01:00Z"},
+      "provenance": {"class": "trace", "source": "traces/alpha/run-0042.json", "hash": "sha256:5e88", "asserted_by": "tool", "depth": "gist", "perceived_at": "2026-10-13T09:01:00Z"},
       "description": "Birthday tomorrow, bring it up"
     },
     {
@@ -306,7 +310,7 @@
       "access": {"memory": 1, "total": 3, "by_surface": {"summary": 1}, "last": "2026-02-01T00:00:00Z"},
       "injections": {"count": 1, "utilized": 0, "harmful": 0},
       "encoding": {"task": "calendar sync", "entities": ["anniversary"], "session": "s_b33", "at": "2026-01-05T00:00:00Z"},
-      "provenance": {"class": "corpus", "source": "notes/dates.md", "hash": "sha256:f001", "depth": "summary", "perceived_at": "2026-01-05T00:10:00Z"},
+      "provenance": {"class": "corpus", "source": "notes/dates.md", "hash": "sha256:f001", "asserted_by": "document", "depth": "summary", "perceived_at": "2026-01-05T00:10:00Z"},
       "version": {"predecessor": "m_01JA0000000000000000000002", "successor": null},
       "revived": 1,
       "description": "Anniversary dinner every October",

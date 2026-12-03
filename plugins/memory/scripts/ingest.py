@@ -6,7 +6,8 @@ Inputs come from the profile: corpus_root, traces_dir, thoughts_ledger, transcri
 
 Design
   provenance (class, source, hash, last_seen) decides what is new; a changed source has its rows replaced
-  in one transaction, an unchanged one is skipped.
+  in one transaction, an unchanged one is skipped. Each row also carries asserted_by, whose statement the
+  source is, and modified_at, the file's modified time, refreshed on every visit.
   A vanished source: for corpus and auto_memory its chunks and provenance row are deleted and its gist record,
     if any, is set to status archived (counters kept), one transaction per source. For corpus the path's
     outgoing mentions edges are deleted too; the archived gist record's own edges stay, so a revival finds them. Nothing is removed from a
@@ -214,6 +215,19 @@ def words(text, n=10):
     return " ".join(text.split()[:n])
 
 
+def asserted_by(cls, source):
+    # -- whose statement a source is: the ledger is the user's, auto-memory the assistant's, other corpus files documents
+    if cls == "ledger":
+        return "user"
+    if cls == "corpus":
+        return "assistant" if source.startswith(AUTO) else "document"
+    return "assistant" if cls == "episode" else "tool"
+
+
+def mtime_of(p):
+    return datetime.fromtimestamp(p.stat().st_mtime, timezone.utc)
+
+
 def new_body(rid, *, project, lifecycle, resolution, profile_, desc, prov_class, source, hash_, depth, valid_from,
              method, entities, details=None, summary=None):
     at = iso(now())
@@ -224,7 +238,8 @@ def new_body(rid, *, project, lifecycle, resolution, profile_, desc, prov_class,
         "access": {"memory": 0, "total": 0, "by_surface": {}, "last": None},
         "injections": {"count": 0, "utilized": 0, "harmful": 0},
         "encoding": {"task": None, "entities": entities, "session": None, "at": iso(valid_from)},
-        "provenance": {"class": prov_class, "source": source, "hash": hash_, "depth": depth, "perceived_at": at},
+        "provenance": {"class": prov_class, "source": source, "hash": hash_, "asserted_by": asserted_by(prov_class, source),
+                       "depth": depth, "perceived_at": at},
         "description": desc,
     }
     if resolution:
@@ -298,7 +313,7 @@ def corpus_items(prof):
     for r in rels:
         stems.setdefault(PurePosixPath(r).stem.lower(), []).append(r)
     for p, rel in zip(files, rels):
-        yield "corpus", rel, file_hash(p), (lambda conn, p=p, rel=rel: apply_corpus(conn, p, rel, prof, paths, stems))
+        yield "corpus", rel, file_hash(p), (lambda conn, p=p, rel=rel: apply_corpus(conn, p, rel, prof, paths, stems)), mtime_of(p)
 
 
 def apply_corpus(conn, p, rel, prof, paths, stems):
@@ -318,7 +333,7 @@ def apply_corpus(conn, p, rel, prof, paths, stems):
     rid = gist_id(rel)
     project = meta.get("project-tag") or meta.get("project")
     stem = PurePosixPath(rel).stem
-    mtime = datetime.fromtimestamp(p.stat().st_mtime, timezone.utc)
+    mtime = mtime_of(p)
     rec = new_body(
         rid, project=project, lifecycle="durable_fact", resolution=None, profile_={"shape": "constant"},
         desc=words(str(desc or stem)), prov_class="corpus", source=rel, hash_=file_hash(p), depth="gist",
@@ -338,7 +353,7 @@ def auto_memory_items(prof):
                 if p not in seen:
                     seen.add(p)
                     src = AUTO + str(p)
-                    yield "corpus", src, file_hash(p), (lambda conn, p=p, src=src: apply_auto(conn, p, src))
+                    yield "corpus", src, file_hash(p), (lambda conn, p=p, src=src: apply_auto(conn, p, src)), mtime_of(p)
 
 
 def apply_auto(conn, p, src):
@@ -350,7 +365,7 @@ def traces_items(prof):
     root = Path(prof["traces_dir"])
     for p in sorted(root.rglob("*.json")) if root.is_dir() else []:
         rel = p.relative_to(root).as_posix()
-        yield "trace", rel, file_hash(p), (lambda conn, p=p: apply_trace(conn, p))
+        yield "trace", rel, file_hash(p), (lambda conn, p=p: apply_trace(conn, p)), mtime_of(p)
 
 
 def apply_trace(conn, p):
@@ -368,7 +383,7 @@ def apply_trace(conn, p):
 def ledger_items(prof):
     p = Path(prof["thoughts_ledger"])
     if p.is_file():
-        yield "ledger", str(p), file_hash(p), (lambda conn: apply_ledger(conn, p))
+        yield "ledger", str(p), file_hash(p), (lambda conn: apply_ledger(conn, p)), mtime_of(p)
 
 
 def apply_ledger(conn, p):
@@ -393,7 +408,7 @@ def apply_ledger(conn, p):
 def transcript_items(prof):
     root = Path(prof["transcripts_dir"])
     for p in sorted(root.glob("*/*.jsonl")):
-        yield "episode", str(p.relative_to(root)), file_hash(p), (lambda conn, p=p, root=root: apply_transcript(conn, p, root))
+        yield "episode", str(p.relative_to(root)), file_hash(p), (lambda conn, p=p, root=root: apply_transcript(conn, p, root)), mtime_of(p)
 
 
 def apply_transcript(conn, p, root):
@@ -426,11 +441,15 @@ def run_group(conn, group, prof, dry):
     cls = CLASS[group]
     known = {s: h for s, h in conn.execute("SELECT source, hash FROM provenance WHERE class = %s", (cls,))}
     seen = set()
-    for _, source, hash_, apply in ITEMS[group](prof):
+    for _, source, hash_, apply, *rest in ITEMS[group](prof):
+        modified = rest[0] if rest else None
         stats["seen"] += 1
         seen.add(source)
         if known.get(source) == hash_:
-            conn.execute("UPDATE provenance SET last_seen = now() WHERE class = %s AND source = %s", (cls, source))
+            conn.execute(
+                "UPDATE provenance SET last_seen = now(), modified_at = %s WHERE class = %s AND source = %s",
+                (modified, cls, source),
+            )
             conn.commit()
             continue
         stats["changed"] += 1
@@ -441,9 +460,10 @@ def run_group(conn, group, prof, dry):
             if group == "corpus" and source not in known:
                 revive(conn, source)
             conn.execute(
-                """INSERT INTO provenance (class, source, hash) VALUES (%s,%s,%s)
-                   ON CONFLICT (class, source) DO UPDATE SET hash = excluded.hash, last_seen = now()""",
-                (cls, source, hash_),
+                """INSERT INTO provenance (class, source, hash, asserted_by, modified_at) VALUES (%s,%s,%s,%s,%s)
+                   ON CONFLICT (class, source) DO UPDATE SET hash = excluded.hash, last_seen = now(),
+                     asserted_by = excluded.asserted_by, modified_at = excluded.modified_at""",
+                (cls, source, hash_, asserted_by(cls, source), modified),
             )
     in_group = (lambda s: s.startswith(AUTO)) if group == "auto_memory" else (
         (lambda s: not s.startswith(AUTO)) if group == "corpus" else (lambda s: True))

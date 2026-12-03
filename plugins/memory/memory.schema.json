@@ -12,9 +12,12 @@
       "description": "Token budget for the recalled block: 0 none, S 300, M 800, L 1500. Default M."
     },
     "depth": {"enum": ["summary", "gist", "chunk"], "description": "Representation depth, cheapest first."},
+    "asserted_by": {"enum": ["user", "assistant", "document", "tool"], "description": "Whose statement the item is."},
+    "contract_version": {"type": "string", "minLength": 1, "description": "The instruction contract the response was rendered under."},
+    "kind": {"enum": ["note", "session", "fact", "temporal", "directive", "intention", "trigger"], "description": "Derived at render, never stored."},
     "suppress_mode": {
-      "enum": ["intrusive", "obstructive"],
-      "description": "Intrusive: surfaced out of context. Obstructive: a settled conclusion was served while it was being reopened."
+      "enum": ["intrusive", "obstructive", "outdated", "wrong"],
+      "description": "Intrusive: surfaced out of context. Obstructive: a settled conclusion was served while it was being reopened. Outdated: the item was true and has ended. Wrong: the item was never true. On a stored record the last two close it at once."
     },
     "memory_open_request": {
       "title": "memory_open request",
@@ -37,6 +40,7 @@
       "type": "object",
       "properties": {
         "schema_version": {"const": 1},
+        "contract_version": {"$ref": "#/$defs/contract_version"},
         "session": {"$ref": "#/$defs/session"},
         "prefix": {
           "type": "object",
@@ -45,7 +49,20 @@
               "type": "array",
               "items": {
                 "type": "object",
-                "properties": {"id": {"$ref": "#/$defs/id"}, "description": {"type": "string"}},
+                "properties": {
+                  "id": {"$ref": "#/$defs/id"},
+                  "description": {"type": "string"},
+                  "asserted_by": {"$ref": "#/$defs/asserted_by"},
+                  "kind": {"$ref": "#/$defs/kind"},
+                  "stance": {"enum": ["inferred", "belief", null], "description": "Null when the record is attested."},
+                  "status": {"enum": ["historical", "expired", null], "description": "Expired: a directive past its window_end."},
+                  "stale": {"type": "boolean", "description": "Computed by the staleness rule."},
+                  "sensitive": {"type": "boolean"},
+                  "scope": {"type": ["string", "null"], "description": "The record's project."},
+                  "replaces": {"type": ["string", "null"], "description": "The description of the predecessor."},
+                  "as_of": {"oneOf": [{"$ref": "#/$defs/timestamp"}, {"type": "null"}]},
+                  "age": {"type": ["string", "null"]}
+                },
                 "required": ["id", "description"],
                 "additionalProperties": false
               }
@@ -59,7 +76,16 @@
                   "id": {"$ref": "#/$defs/id"},
                   "description": {"type": "string"},
                   "lifecycle": {"enum": ["open_intention", "trigger_event"]},
-                  "stale": {"type": "boolean", "description": "Unresolved past its stale_after_days; flagged for closing."}
+                  "stale": {"type": "boolean", "description": "Unresolved past its stale_after_days; flagged for closing."},
+                  "asserted_by": {"$ref": "#/$defs/asserted_by"},
+                  "kind": {"$ref": "#/$defs/kind"},
+                  "stance": {"enum": ["inferred", "belief", null], "description": "Null when the record is attested."},
+                  "status": {"enum": ["historical", "expired", null], "description": "Expired: a directive past its window_end."},
+                  "sensitive": {"type": "boolean"},
+                  "scope": {"type": ["string", "null"], "description": "The record's project."},
+                  "replaces": {"type": ["string", "null"], "description": "The description of the predecessor."},
+                  "as_of": {"oneOf": [{"$ref": "#/$defs/timestamp"}, {"type": "null"}]},
+                  "age": {"type": ["string", "null"]}
                 },
                 "required": ["id", "description", "lifecycle", "stale"],
                 "additionalProperties": false
@@ -74,7 +100,8 @@
                   "session": {"$ref": "#/$defs/session"},
                   "project": {"type": ["string", "null"]},
                   "closed_at": {"$ref": "#/$defs/timestamp"},
-                  "summary": {"type": "string"}
+                  "summary": {"type": "string"},
+                  "age": {"type": ["string", "null"]}
                 },
                 "required": ["session", "project", "closed_at", "summary"],
                 "additionalProperties": false
@@ -103,14 +130,15 @@
       "examples": [
         {
           "schema_version": 1,
+          "contract_version": "c1",
           "session": "s_9f2",
           "prefix": {
-            "core_memories": [{"id": "m_01JA0000000000000000000001", "description": "Birthday is 10/14"}],
+            "core_memories": [{"id": "m_01JA0000000000000000000001", "description": "Birthday is 10/14", "asserted_by": "assistant", "kind": "fact", "stance": null, "status": null, "sensitive": false, "scope": null, "replaces": null, "as_of": "2026-09-01T09:00:00Z", "age": "39 days"}],
             "open_loops": [
               {"id": "m_01JA0000000000000000000003", "description": "Finish the two design docs before revising the plans", "lifecycle": "open_intention", "stale": false}
             ],
             "recent_sessions": [
-              {"session": "s_8c1", "project": "emeril", "closed_at": "2026-10-09T21:40:00Z", "summary": "Worked through the record schema gaps."}
+              {"session": "s_8c1", "project": "emeril", "closed_at": "2026-10-09T21:40:00Z", "summary": "Worked through the record schema gaps.", "age": "20 hours"}
             ],
             "active_tasks": ["stage 2 planning"],
             "entities": ["emeril", "memory-plan"],
@@ -160,6 +188,7 @@
       "properties": {
         "schema_version": {"const": 1},
         "budget_class": {"$ref": "#/$defs/budget_class"},
+        "contract_version": {"$ref": "#/$defs/contract_version"},
         "token_count": {"type": "integer", "minimum": 0, "maximum": 1500},
         "records": {
           "type": "array",
@@ -176,7 +205,18 @@
                 "minimum": 0,
                 "description": "rerank score x prior with rerank on, else hybrid_score x prior; the prior is relevance x maturity factor x injection_value. Null for activation-set records re-injected without scoring."
               },
-              "reinjected": {"type": "boolean", "description": "True when carried from the activation set."}
+              "reinjected": {"type": "boolean", "description": "True when carried from the activation set."},
+              "asserted_by": {"$ref": "#/$defs/asserted_by"},
+              "kind": {"$ref": "#/$defs/kind"},
+              "stance": {"enum": ["inferred", "belief", null], "description": "Null when the record is attested."},
+              "status": {"enum": ["historical", "expired", null], "description": "Expired: a directive past its window_end."},
+              "stale": {"type": "boolean", "description": "Computed by the staleness rule."},
+              "sensitive": {"type": "boolean"},
+              "scope": {"type": ["string", "null"], "description": "The record's project."},
+              "replaces": {"type": ["string", "null"], "description": "The description of the predecessor."},
+              "as_of": {"oneOf": [{"$ref": "#/$defs/timestamp"}, {"type": "null"}]},
+              "age": {"type": ["string", "null"]},
+              "pointer": {"type": ["string", "null"], "description": "The source path."}
             },
             "required": ["id", "injection_id", "description", "details", "score", "reinjected"],
             "additionalProperties": false
@@ -188,10 +228,11 @@
       "examples": [
         {
           "schema_version": 1,
+          "contract_version": "c1",
           "budget_class": "M",
           "token_count": 96,
           "records": [
-            {"id": "m_01JA0000000000000000000003", "injection_id": "i_01JB0000000000000000000001", "description": "Finish the two design docs before revising the plans", "details": null, "score": 0.62, "reinjected": false},
+            {"id": "m_01JA0000000000000000000003", "injection_id": "i_01JB0000000000000000000001", "description": "Finish the two design docs before revising the plans", "details": null, "score": 0.62, "reinjected": false, "asserted_by": "user", "kind": "intention", "stance": null, "status": null, "stale": false, "sensitive": false, "scope": null, "replaces": null, "as_of": "2026-10-01T00:05:00Z", "age": "9 days", "pointer": null},
             {"id": "m_01JA0000000000000000000001", "injection_id": "i_01JB0000000000000000000002", "description": "Birthday is 10/14", "details": null, "score": null, "reinjected": true}
           ]
         },
@@ -237,9 +278,28 @@
       "type": "object",
       "properties": {
         "schema_version": {"const": 1},
-        "record": {"$ref": "urn:emeril:memory:record"}
+        "record": {"$ref": "urn:emeril:memory:record"},
+        "note": {
+          "title": "short-form note",
+          "description": "The short form of memory_write; the full record stays for consolidation.",
+          "type": "object",
+          "properties": {
+            "text": {"type": "string", "minLength": 1, "description": "The memory in one sentence."},
+            "kind": {"enum": ["fact", "temporal", "directive", "intention"], "description": "Sets the lifecycle."},
+            "asserted_by": {"enum": ["user", "assistant"], "description": "user only for what the user said."},
+            "why": {"type": "string", "description": "The reason given; stored in details."},
+            "evidence": {"type": "string", "description": "The user's words, verbatim."},
+            "scope": {"type": "string", "description": "A project; absent means everywhere."},
+            "until": {"type": "string", "format": "date", "description": "When a directive or a temporal fact ends."},
+            "replaces": {"$ref": "#/$defs/id", "description": "That record turns historical and this one succeeds it."},
+            "sensitive": {"type": "boolean"}
+          },
+          "required": ["text", "kind", "asserted_by"],
+          "additionalProperties": false
+        }
       },
-      "required": ["schema_version", "record"],
+      "required": ["schema_version"],
+      "oneOf": [{"required": ["record"]}, {"required": ["note"]}],
       "additionalProperties": false,
       "examples": [
         {
@@ -261,9 +321,13 @@
             "access": {"memory": 0, "total": 0, "by_surface": {}, "last": null},
             "injections": {"count": 0, "utilized": 0, "harmful": 0},
             "encoding": {"task": null, "entities": [], "session": null, "at": "2026-10-10T18:02:00Z"},
-            "provenance": {"class": "episode", "source": "s_9f2", "hash": "sha256:0a0a", "depth": "gist", "perceived_at": "2026-10-10T18:02:00Z"},
+            "provenance": {"class": "episode", "source": "s_9f2", "hash": "sha256:0a0a", "asserted_by": "assistant", "depth": "gist", "perceived_at": "2026-10-10T18:02:00Z"},
             "description": "Prefers plain text over rich formatting"
           }
+        },
+        {
+          "schema_version": 1,
+          "note": {"text": "Never push to main without asking", "kind": "directive", "asserted_by": "user", "evidence": "do not push to main without asking me", "scope": "alpha", "until": "2027-01-31"}
         }
       ]
     },
