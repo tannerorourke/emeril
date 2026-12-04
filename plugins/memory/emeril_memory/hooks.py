@@ -5,7 +5,9 @@ Used by: service.py; the scripts in scripts/hooks/ are the callers
                  by render.py under profile key contract_version: c1 labelled elements, c0 the plain lists; with
                  profile key rerank true and the sidecar's reranker not loaded, DEGRADED is its first line)
   prompt         {session, prompt, project?, host?, budget_class?, transcript_path?}  heartbeat, memory_recall
-                 -> {text} (the recalled block, rendered the same way; empty when nothing clears the floor)
+                 -> {text} (the recalled block, rendered the same way; empty when nothing clears the floor, and for a
+                 prompt the user did not type: one opening with a <task-notification> tag, or a message from another
+                 session, which opens "Another Claude session sent a message:" and an <agent-message> tag)
   read           {session, path}  full Read of a corpus path -> {records}
   stop           {session, last_assistant_message, transcript_path?}  candidates, re-arm -> {candidates}
   close          {session, transcript_path?, project?, host?}  memory_close -> the tool response
@@ -13,6 +15,7 @@ Each route calls the functions the tools use. Writes hold the store lock; recall
 A failed store connection answers 503.
 Each call logs 'hook <event> <ms> ms (waited <ms> ms)', the wait being time queued for the lock.
 """
+import re
 import time
 
 import anyio
@@ -25,6 +28,10 @@ from emeril_memory import recall, render, sessions, sidecar
 HOST = "claude-code"
 # -- recall adds nothing new while the reranker is down; saying so keeps a quiet memory from reading as an empty one
 DEGRADED = "Emeril memory is degraded: the reranker did not answer, so no new memory is recalled."
+
+
+# -- the harness frames what it injects as a prompt; the user's own text never opens this way
+UNTYPED = re.compile(r"\s*(<task-notification[\s>]|(Another Claude session sent a message:\s*)?<agent-message[\s>])")
 
 
 def session_start(store, body):
@@ -41,7 +48,7 @@ def prompt(store, body):
     session = body["session"]
     with store.lock:
         sessions.register(store, session, body.get("host", HOST), body.get("project"), body.get("transcript_path"))
-    if not body["prompt"].strip():
+    if not body["prompt"].strip() or UNTYPED.match(body["prompt"]):
         return {"text": ""}
     req = {"schema_version": 1, "cue": body["prompt"], "budget_class": body.get("budget_class", "M"), "session": session}
     if body.get("project"):

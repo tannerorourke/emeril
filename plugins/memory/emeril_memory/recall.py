@@ -11,7 +11,8 @@ Pipeline
            graph: one hop over edges from the top 10 seeds, capped at 40; a project argument puts that
            project's records at the head of the graph leg
   exclude  items without a prior (written since the last refresh), suppression set, archived records,
-           historical records closed over a day ago unless the cue is temporal
+           historical records closed over a day ago unless the cue is temporal, chunks whose path matches a
+           glob of profile key recall_exclude (ingest keeps them, so memory_peek still serves them)
   fuse     reciprocal rank fusion (k 60) divided by the best fused score
   score    hybrid x stored prior (priors.py)
   rerank   with profile key rerank true: the top RERANK_K by score go to the sidecar's cross-encoder as
@@ -32,6 +33,7 @@ import hashlib
 import re
 from dataclasses import dataclass
 from datetime import timedelta
+from pathlib import PurePosixPath
 
 from emeril_memory import labels, sidecar
 from emeril_memory.store import now, tokens
@@ -212,12 +214,14 @@ def excluded(store, session, temporal):
     t = now()
     suppressed = {r for (r,) in store.q("SELECT record_id FROM suppressions WHERE session = %s", (session,))}
 
+    globs = store.prof["recall_exclude"]
+
     def drop(item):
         if item.key in suppressed:
             return True
         r = item.record
         if not r:
-            return False
+            return any(PurePosixPath(item.path).full_match(g) for g in globs)
         if r["status"] == "archived":
             return True
         return (r["status"] == "historical" and not temporal and r["valid_until"] is not None
