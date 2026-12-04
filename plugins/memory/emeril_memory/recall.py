@@ -11,8 +11,9 @@ Pipeline
            graph: one hop over edges from the top 10 seeds, capped at 40; a project argument puts that
            project's records at the head of the graph leg
   exclude  items without a prior (written since the last refresh), suppression set, archived records,
-           historical records closed over a day ago unless the cue is temporal, chunks whose path matches a
-           glob of profile key recall_exclude (ingest keeps them, so memory_peek still serves them)
+           historical records closed over a day ago or suppressed as outdated, unless the cue is temporal,
+           chunks and file gist records whose path matches a glob of profile key recall_exclude (ingest
+           keeps them, so memory_peek still serves them)
   fuse     reciprocal rank fusion (k 60) divided by the best fused score
   score    hybrid x stored prior (priors.py)
   rerank   with profile key rerank true: the top RERANK_K by score go to the sidecar's cross-encoder as
@@ -212,7 +213,11 @@ def build_cue(store, cue, session):
 
 def excluded(store, session, temporal):
     t = now()
-    suppressed = {r for (r,) in store.q("SELECT record_id FROM suppressions WHERE session = %s", (session,))}
+    rows = store.q("SELECT record_id, session = %s, mode FROM suppressions WHERE session = %s OR mode = 'outdated'",
+                   (session, session))
+    suppressed = {r for r, mine, _ in rows if mine}
+    # -- a record someone called outdated skips the grace a quiet close gets, in every session
+    closed = {r for r, _, mode in rows if mode == "outdated"}
 
     globs = store.prof["recall_exclude"]
 
@@ -220,12 +225,17 @@ def excluded(store, session, temporal):
         if item.key in suppressed:
             return True
         r = item.record
+        # -- a file's gist record carries the file's path as its source
+        if (not r or r["body"]["provenance"]["class"] == "corpus") and item.path \
+                and any(PurePosixPath(item.path).full_match(g) for g in globs):
+            return True
         if not r:
-            return any(PurePosixPath(item.path).full_match(g) for g in globs)
+            return False
         if r["status"] == "archived":
             return True
-        return (r["status"] == "historical" and not temporal and r["valid_until"] is not None
-                and t - r["valid_until"] > HISTORICAL_GRACE)
+        if r["status"] != "historical" or temporal:
+            return False
+        return item.key in closed or (r["valid_until"] is not None and t - r["valid_until"] > HISTORICAL_GRACE)
 
     return drop
 

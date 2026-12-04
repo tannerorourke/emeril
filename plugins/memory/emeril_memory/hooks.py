@@ -10,6 +10,7 @@ Used by: service.py; the scripts in scripts/hooks/ are the callers
                  session, which opens "Another Claude session sent a message:" and an <agent-message> tag)
   read           {session, path}  full Read of a corpus path -> {records}
   stop           {session, last_assistant_message, transcript_path?}  candidates, re-arm -> {candidates}
+  compact        {session, transcript_path?, project?, host?}  PreCompact: queue the session's summary now -> {queued}
   close          {session, transcript_path?, project?, host?}  memory_close -> the tool response
 Each route calls the functions the tools use. Writes hold the store lock; recall, the read path, does not.
 A failed store connection answers 503.
@@ -67,15 +68,20 @@ def stop(store, body):
     return {"candidates": n}
 
 
+def compact(store, body):
+    sessions.register(store, body["session"], body.get("host", HOST), body.get("project"), body.get("transcript_path"))
+    return {"queued": sessions.summarize_now(store, body["session"], body.get("transcript_path"))}
+
+
 def close(store, body):
     sessions.register(store, body["session"], body.get("host", HOST), body.get("project"), body.get("transcript_path"))
     out, _ = sessions.close(store, {"session": body["session"], "transcript_path": body.get("transcript_path")})
     return out
 
 
-ROUTES = {"session_start": session_start, "prompt": prompt, "read": read, "stop": stop, "close": close}
+ROUTES = {"session_start": session_start, "prompt": prompt, "read": read, "stop": stop, "compact": compact, "close": close}
 # -- prompt takes the lock itself, around its one write
-LOCKED = {"session_start", "read", "stop", "close"}
+LOCKED = {"session_start", "read", "stop", "compact", "close"}
 
 
 def routes(store):

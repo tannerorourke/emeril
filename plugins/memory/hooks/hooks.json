@@ -12,6 +12,9 @@
     "Stop": [
       {"hooks": [{"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/stop.py\"", "timeout": 5}]}
     ],
+    "PreCompact": [
+      {"hooks": [{"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pre_compact.py\"", "timeout": 5}]}
+    ],
     "SessionEnd": [
       {"hooks": [{"type": "command", "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/session_end.py\"", "timeout": 2}]}
     ]

@@ -54,7 +54,7 @@ def _core(store, t, project):
     rows = store.q(
         """SELECT id, body, lifecycle, status, valid_from FROM records
            WHERE status = 'active' AND maturity >= 1.0 AND body->'relevance_profile'->>'shape' = 'constant'
-             AND (project IS NULL OR project = %s)
+             AND (project IS NULL OR project = %s) AND (valid_until IS NULL OR valid_until > now())
            ORDER BY activation_value DESC, id""",
         (project,),
     )
