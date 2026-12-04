@@ -26,7 +26,8 @@ With profile key models_sidecar true the budget class comes from the sidecar /ga
 caller's class when the sidecar is down. Items are records (id) or corpus chunks ('path#idx').
 Sensitive chunks serve their path only, and their rerank passage is that path.
 Each injection row stores the hybrid and rerank scores it was selected on (a carried row stores neither),
-and the contract version and body form (profile keys contract_version, render_body) it was served under.
+and the contract version and body form (profile keys contract_version, render_body) it was served under,
+and the configuration stamp (stamp.py) of the running service, whose body is kept once in configs.
 Each returned record carries its labels (labels.py). Under render_body gist, details is the first 200
 characters cut at a word; under chunk it is whole.
 """
@@ -35,6 +36,8 @@ import re
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import PurePosixPath
+
+from psycopg.types.json import Jsonb
 
 from emeril_memory import labels, sidecar
 from emeril_memory.store import now, tokens
@@ -352,12 +355,14 @@ def recall(store, req):
     if not chosen:
         return resp
     cue_hash = hashlib.sha256(text.encode()).hexdigest()[:16]
+    store.conn().execute("INSERT INTO configs (hash, body) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                         (store.config, Jsonb(store.config_body)))
     ids = dict(store.q(
         """INSERT INTO injections (record_id, session, cue_hash, cue_embedding, hybrid_score, rerank_score,
-             contract_version, render_body)
-           SELECT k, %s, %s, %s::vector, h, r, %s, %s FROM unnest(%s::text[], %s::float8[], %s::float8[]) AS u(k, h, r)
+             contract_version, render_body, config)
+           SELECT k, %s, %s, %s::vector, h, r, %s, %s, %s FROM unnest(%s::text[], %s::float8[], %s::float8[]) AS u(k, h, r)
            RETURNING record_id, id""",
-        (session or UNSCOPED, cue_hash, qvec, version, body_form, [c.key for c, _ in chosen],
+        (session or UNSCOPED, cue_hash, qvec, version, body_form, store.config, [c.key for c, _ in chosen],
          [None if re else c.hybrid for c, re in chosen], [None if re else c.rerank for c, re in chosen]),
     ))
     resp["token_count"] = used
