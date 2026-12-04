@@ -6,10 +6,12 @@ Used by: the emeril-memory systemd user unit (scripts/service.py install|start|s
 Address: profile key engine_url; the service binds 127.0.0.1 on its port. Endpoint: <engine_url>/mcp
 Requests are validated against memory.schema.json; responses are not (tests do that).
 Writes hold the store lock; the read tools (UNLOCKED) do not, so a recall never waits on another call.
+At start it writes the lines of <memory_dir>/inbox.md (the saves made while it was down) and renames the file.
 Each call logs '<tool> <ms> ms' to stdout.
 """
 import json
 import time
+from pathlib import Path
 from urllib.parse import urlparse
 
 import anyio
@@ -79,6 +81,10 @@ def build(store):
 
 def main():
     store = Store()
+    with store.lock:
+        drained = write.drain_inbox(store, Path(store.prof["memory_dir"]) / "inbox.md")
+    if drained:
+        print(f"inbox: {drained} saved", flush=True)
     # -- warm the gist vectors and index pages so the first real recall is not the cold one
     recall.rank(store, "warm up")
     port = urlparse(store.prof["engine_url"]).port

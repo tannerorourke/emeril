@@ -28,6 +28,7 @@ Design
   transcripts: one episodes row per session file directly under a project dir (subagent logs skipped);
     project is the project dir name, trace holds message counts, no summary.
   auto_memory: markdown chunked like the corpus, path prefixed auto_memory: , provenance class corpus.
+    A path an imported record (import_notes.py) names as its source is skipped, and never counted as gone.
 A run that changed anything ends with a priors refresh, so new chunks and gist records are recallable at once.
 """
 import argparse
@@ -437,11 +438,20 @@ ITEMS = {
 }
 
 
+def imported_paths(conn):
+    # -- a note imported as a record is that record's now; its file is not ingested or counted as gone
+    return {s for (s,) in conn.execute(
+        "SELECT DISTINCT body->'provenance'->>'source' FROM records WHERE body->>'method' = 'import-notes-v1'")}
+
+
 def run_group(conn, group, prof, dry):
     cls = CLASS[group]
     known = {s: h for s, h in conn.execute("SELECT source, hash FROM provenance WHERE class = %s", (cls,))}
+    imported = imported_paths(conn) if group in ("corpus", "auto_memory") else set()
     seen = set()
     for _, source, hash_, apply, *rest in ITEMS[group](prof):
+        if group == "auto_memory" and source[len(AUTO):] in imported:
+            continue
         modified = rest[0] if rest else None
         stats["seen"] += 1
         seen.add(source)
@@ -467,7 +477,7 @@ def run_group(conn, group, prof, dry):
             )
     in_group = (lambda s: s.startswith(AUTO)) if group == "auto_memory" else (
         (lambda s: not s.startswith(AUTO)) if group == "corpus" else (lambda s: True))
-    known_here = [s for s in known if in_group(s)]
+    known_here = [s for s in known if in_group(s) and s not in imported]
     gone = sorted(s for s in known_here if s not in seen)
     stats["deleted"] += len(gone)
     if gone:

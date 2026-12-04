@@ -7,6 +7,8 @@ Used by: service.py
             the record is embedded and its prior stored inside the call, so the next recall can reach it.
             Either form upserts the records row with its project edge and provenance row; a record naming a
             predecessor turns that record historical and links the chain.
+  drain_inbox  the service's spool, <memory_dir>/inbox.md, one 'kind | asserted_by | text' per line, written
+            through the short form at start; the drained file is renamed inbox.md.drained-<epoch seconds>.
   suppress  one suppressions row per id (re-suppressing changes the mode), and the most recent injection of
             each id in the session takes the mode as its label. outdated and wrong also close a stored
             record for good: outdated sets valid_until and status historical, wrong sets status archived and
@@ -16,6 +18,7 @@ import hashlib
 import secrets
 import time
 from datetime import date
+from pathlib import Path
 
 from psycopg.types.json import Jsonb
 
@@ -101,15 +104,20 @@ def write(store, req):
     if not isinstance(record, dict):
         return {"schema_version": 1, "id": "-", "written": False, "errors": ["record: not an object"]}, None
     record = {**record, "id": record.get("id") or mint_id()}
+    return save(store, record, t, embed=note is not None), None
+
+
+def save(store, record, t, embed):
+    """Validate a record and store it. With embed, its vector and prior are stored inside the call."""
     errors = _errors(record)
     pred = (record.get("version") or {}).get("predecessor")
-    if not errors and note is not None and pred and not store.q("SELECT 1 FROM records WHERE id = %s", (pred,)):
+    if not errors and embed and pred and not store.q("SELECT 1 FROM records WHERE id = %s", (pred,)):
         errors = [f"note.replaces: no record {pred}"]
     if errors:
-        return {"schema_version": 1, "id": record["id"], "written": False, "errors": errors}, None
+        return {"schema_version": 1, "id": record["id"], "written": False, "errors": errors}
     r = record
     vec = store.embed_passages([" ".join(filter(None, (r["description"], r.get("summary"), r.get("details"))))])[0] \
-        if note is not None else None
+        if embed else None
     conn = store.conn()
     with conn.transaction():
         _put(conn, r)
@@ -120,7 +128,7 @@ def write(store, req):
                      maturity=r["maturity"], activation=0.0, activation_at=t, injections=0, utilized=0), t)
             conn.execute("UPDATE records SET embedding = %s, embedded_at = updated_at, prior = %s WHERE id = %s",
                          (vec, prior, r["id"]))
-    return {"schema_version": 1, "id": r["id"], "written": True, "errors": []}, None
+    return {"schema_version": 1, "id": r["id"], "written": True, "errors": []}
 
 
 def _put(conn, r):
@@ -164,6 +172,29 @@ def _put(conn, r):
                WHERE id = %s""",
             (parse_ts(r["valid_from"]), r["id"], pred),
         )
+
+
+def drain_inbox(store, path):
+    """Write each 'kind | asserted_by | text' line of the spool through the short form, then rename the file.
+
+    Returns the count written; a line that is refused is logged and stays in the renamed file.
+    """
+    path = Path(path)
+    if not path.is_file():
+        return 0
+    n = 0
+    for line in path.read_text().splitlines():
+        parts = [p.strip() for p in line.split("|", 2)]
+        if len(parts) < 3 or not parts[2]:
+            continue
+        kind, who, text = parts
+        out, _ = write(store, {"note": {"kind": kind, "asserted_by": who, "text": text}})
+        if out["written"]:
+            n += 1
+        else:
+            print(f"inbox line not written ({'; '.join(out['errors'])}): {line}", flush=True)
+    path.rename(path.with_name(f"{path.name}.drained-{int(time.time())}"))
+    return n
 
 
 def suppress(store, req):
