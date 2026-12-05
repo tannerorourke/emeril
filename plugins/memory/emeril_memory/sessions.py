@@ -4,6 +4,7 @@ Used by: service.py (memory_open, memory_close), hooks.py (hook routes), summary
   open_session  memory_open: register, then the prefix
   register   upsert by id: open or reopen, heartbeat last_seen, keep the first host
   rearm      Stop: heartbeat and push summary_due to now + summary_delay_minutes
+  summarize_now  PreCompact: queue the summary at once, before the transcript is compacted
   close      mark closed and queue the summary a few seconds out (the transcript is written asynchronously)
   candidates mark this turn's injections whose record text overlaps the reply (lexical heuristic; the
              nightly judge replaces it)
@@ -43,6 +44,16 @@ def rearm(store, session, transcript_path=None):
              transcript_path = coalesce(%s, transcript_path) WHERE id = %s""",
         (store.prof["summary_delay_minutes"], transcript_path, session),
     )
+
+
+def summarize_now(store, session, transcript_path=None):
+    rows = store.q(
+        """UPDATE sessions SET last_seen = now(), summary_due = now(),
+             transcript_path = coalesce(%s, transcript_path) WHERE id = %s RETURNING id""",
+        (transcript_path, session),
+    )
+    WAKE.set()
+    return bool(rows)
 
 
 def close(store, req):

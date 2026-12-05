@@ -21,5 +21,8 @@
   "rerank_model": "BAAI/bge-reranker-base",
   "rerank_device": "auto",
   "rerank_floor": 0.3,
-  "eviction_turns": 6
+  "eviction_turns": 6,
+  "contract_version": "c1",
+  "render_body": "gist",
+  "recall_exclude": []
 }

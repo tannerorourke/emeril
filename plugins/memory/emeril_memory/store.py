@@ -17,6 +17,7 @@ PLUGIN = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN / "scripts"))
 import db  # noqa: E402
 import emeril_profile as profile  # noqa: E402
+from emeril_memory import stamp  # noqa: E402
 from ingest import MODEL_ID, ntok  # noqa: E402
 
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
@@ -46,6 +47,7 @@ def tokens(*texts) -> int:
 class Store:
     def __init__(self):
         self.prof = profile.load()
+        self.config, self.config_body = stamp.compute(self.prof)
         self.model = SentenceTransformer(MODEL_ID, device="cpu")
         self.lock = threading.Lock()
         self.prefixes = {}
